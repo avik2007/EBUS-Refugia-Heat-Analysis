@@ -2,7 +2,7 @@
 
 **Plan:** `.claude/plans/we-need-to-look-mutable-rabbit.md`. Source d150_400, 11 years pooled as replicates,
 boxes +-1.5 deg/90 d and +-2.0 deg/45 d, Matern-0.5 space+time + WhiteKernel, Gaussian noise, per-box mean (no RG mean).
-**Next:** S2 tests-first (`ArgoEBUSCloud/test_local_window_gp.py`), then S3 driver, S4 configs, S5 compare vs Gibbs +
+**Done:** S1 branch+logs, S2 tests (red). **Next:** S3 driver (make `test_local_window_gp.py` green), S4 configs, S5 compare vs Gibbs +
 kurtosis check, S6 coast-vs-offshore length-scale read, S7 PR. Log to recentactions after EACH step.
 **Deferred by user:** AWS/Coiled optimizer test; 32 remaining LML sweeps. **Open small items:** commit or ignore
 `.claude/skills/`; NIPS PDF + WHOI jpg (third-party, public repo); `origin/feat/github-pages-portfolio` delete?;

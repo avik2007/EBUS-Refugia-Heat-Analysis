@@ -2,6 +2,17 @@
 
 ---
 
+## 2026-09-19 — Pilot S2 done: tests written first (red)
+
+`ArgoEBUSCloud/test_local_window_gp.py` (7 tests). Fails at collection with
+`ImportError: cannot import name 'fit_shared_local_gp'` = expected, implementation is S3. Interface fixed by the tests:
+`select_box_window(df, lat_c, lon_c, half_deg, t_start, t_span)` (uses per-year `t_rel` so the same seasonal window
+is pooled across years), `fit_shared_local_gp(groups)` -> dict(theta_lat_km, theta_lon_km, theta_t_days, phi, noise, lml),
+`local_box_cv(groups, theta, k_fold_percent, seed)` -> (residuals, sigmas) per held-out point. Tests: box/window
+respected, years pooled, empty box ok, synthetic recovery of scales (300, 500, 40) within 1.6x on 11 years x 60 pts,
+shared lml == sum of per-year sklearn LML, CV reproducible with std(z) in (0.6, 1.5).
+Risk noted: recovery tolerance may need loosening if ML is noisy; decide from evidence, not by guessing.
+
 ## 2026-09-19 — Git cleanup done + pilot Step 0 (sizing) + S1 (branch, logs)
 
 **Git (evidence: `git log`, `gh pr view 10`):** 4 grouped commits pushed on the old fix branch; PR #10 merged as merge
