@@ -1,7 +1,19 @@
-## 2026-09-19 — [TOP, USER PRIORITY] Monitor ocean mixed layer depth (MLD) trends in the CCS  (NOT STARTED, needs brainstorm/plan)
+## 2026-09-19 — [TOP, PAUSED by user for a fresh session] Spatial moving-window GP pilot (branch `feat/spatial-window-gp`, plan approved)
 
-**User request:** begin monitoring MLD to look for warming trends: heating trends, cross-shore SST gradients, enhanced
-stratification, seasonality. **Found (read-only):** no MLD/N2 code exists in the repo (only Antigravity's science review
+**Plan:** `.claude/plans/we-need-to-look-mutable-rabbit.md`. Source d150_400, 11 years pooled as replicates,
+boxes +-1.5 deg/90 d and +-2.0 deg/45 d, Matern-0.5 space+time + WhiteKernel, Gaussian noise, per-box mean (no RG mean).
+**Done:** S1 branch+logs, S2 tests, S3 (helpers + driver, 104 tests green), S4 (both pilot runs done, 551/614 boxes; 30-41% hit theta_t bound). **DECISION PENDING (user):** coastal coverage only 12-17% of coastal candidate boxes. User rejected strips (fixed regimes). Recommended option 4: cross-shore sliding window (d0 = 0..800 km step 50, +-75 km, along-shore +-3 deg lat, 90 d) giving theta(d0); ~60-100 fittable windows per d0 beyond 50 km. Confirm, then implement (tests first) BEFORE S5. **Next:** S5 compare vs Gibbs +
+kurtosis check, S6 coast-vs-offshore length-scale read, S7 PR. Log to recentactions after EACH step.
+**Deferred by user:** AWS/Coiled optimizer test; 32 remaining LML sweeps. **Open small items:** commit or ignore
+`.claude/skills/`; NIPS PDF + WHOI jpg (third-party, public repo); `origin/feat/github-pages-portfolio` delete?;
+fix stale comment in `GibbsKernel` header (says Matern-0.5-like, formula is squared-exponential); 3 tracked
+`Zone.Identifier` files in `References/`.
+
+---
+## 2026-09-19 — [TABLED 2026-09-19, user priority for later] Monitor ocean mixed layer depth (MLD) trends in the CCS  (NOT STARTED, needs brainstorm/plan)
+
+**User request (full list):** monitor MLD to look for warming trends: (a) heating trends, (b) cross-shore SST gradients,
+(c) enhanced stratification, (d) seasonality. Later added: time series of MLD, N2, seasonality as time-series-analysis practice. **Found (read-only):** no MLD/N2 code exists in the repo (only Antigravity's science review
 `argo_gemini_actions/2026-09-16_diebold_mariano_and_stealth_warming_mld_review.md`, which covers N2 = -g/rho0 drho/dz and MLD
 deepening physics). The ingested parquets hold binned `ohc_per_m` per layer (no per-profile T/S), so MLD/N2 needs a NEW
 profile-level product (T, S, pressure per profile) from the raw Argo ingest, and cross-shore SST needs a surface product
@@ -15,18 +27,6 @@ data source (raw Argo T/S/P re-ingest), time-series methods (trend test, seasona
 
 ---
 
-## 2026-09-19 — [TOP] Spatial moving-window GP pilot (branch `feat/spatial-window-gp`, plan approved)
-
-**Plan:** `.claude/plans/we-need-to-look-mutable-rabbit.md`. Source d150_400, 11 years pooled as replicates,
-boxes +-1.5 deg/90 d and +-2.0 deg/45 d, Matern-0.5 space+time + WhiteKernel, Gaussian noise, per-box mean (no RG mean).
-**Done:** S1 branch+logs, S2 tests, S3 (helpers + driver, 104 tests green), S4 (both pilot runs done, 551/614 boxes; 30-41% hit theta_t bound). **DECISION PENDING (user):** coastal coverage only 12-17% of coastal candidate boxes. User rejected strips (fixed regimes). Recommended option 4: cross-shore sliding window (d0 = 0..800 km step 50, +-75 km, along-shore +-3 deg lat, 90 d) giving theta(d0); ~60-100 fittable windows per d0 beyond 50 km. Confirm, then implement (tests first) BEFORE S5. **Next:** S5 compare vs Gibbs +
-kurtosis check, S6 coast-vs-offshore length-scale read, S7 PR. Log to recentactions after EACH step.
-**Deferred by user:** AWS/Coiled optimizer test; 32 remaining LML sweeps. **Open small items:** commit or ignore
-`.claude/skills/`; NIPS PDF + WHOI jpg (third-party, public repo); `origin/feat/github-pages-portfolio` delete?;
-fix stale comment in `GibbsKernel` header (says Matern-0.5-like, formula is squared-exponential); 3 tracked
-`Zone.Identifier` files in `References/`.
-
----
 
 
 ## 2026-09-17 — [#2] `d_transition_km` (d_0) is not a reliably identified parameter — do not report per-layer d_0 medians as a physical claim

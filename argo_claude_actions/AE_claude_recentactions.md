@@ -2,6 +2,15 @@
 
 ---
 
+## 2026-09-19 — Session pause: pilot tabled at top of todo, MLD tabled below it
+
+User wants a fresh session. Todo order now: (1) pilot, PAUSED, next = confirm option 4 (cross-shore sliding window theta(d0),
+d0 0-800 km step 50, +-75 km, along-shore +-3 deg, 90 d) then implement tests-first, then S5/S6; (2) MLD monitoring, TABLED.
+MLD scope recorded: heating trends, cross-shore SST gradients, enhanced stratification, seasonality; both density and temperature
+threshold MLD (density prioritized); time series of MLD, N2, seasonality as time-series practice; SST source undecided (deferred);
+needs a profile-level T/S/P product (parquets only have binned ohc_per_m). Branch `feat/spatial-window-gp` has 7 unpushed-to-PR
+commits (latest 5f3772d + this log); nothing pushed yet.
+
 ## 2026-09-19 — User objection to strips; option 4 (cross-shore sliding window) sized
 
 User: coastal strips defeat the purpose of a moving window (which approximates continuously varying parameters). Agreed:
