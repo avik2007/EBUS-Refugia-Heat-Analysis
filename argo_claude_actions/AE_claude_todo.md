@@ -1,4 +1,22 @@
-## 2026-09-19 — [TOP, PAUSED by user for a fresh session] Spatial moving-window GP pilot (branch `feat/spatial-window-gp`, plan approved)
+## 2026-09-20 — [TOP, ACTIVE DIRECTION] Rossby-radius (R_d) kernel  (branch `feat/rossby_deform_radius_gp`; brainstorm in progress, NOT approved for code)
+
+**Live plan (user's pasted sketch kept verbatim + task order + CV ruling): `.claude/plans/rossby-radius-kernel-plan.md`. Keep it current.**
+Goal: replace the unstable distance-to-coast Gibbs lengthscale with R_d = c1/f from per-profile Argo stratification. DuckDB parts deferred.
+**Task order (user, 2026-09-20):**
+1. MLD and N^2: compute + profiles for >=1 year, look at seasons and their variability. (Absorbs the former tabled MLD/N2 item.)
+2. Check how well tanh fits the density profiles. FIRST confirm we store DENSITY (sigma_theta) before estimating N^2 numerically.
+3. Compare MLD and stratification to the three layers (Skin 0-100, Source 150-400, Background 500-1000 m).
+4. Phase speed c1: sech fit OR two-layer approx (add an independent vertical-mode/WKB check).
+5. Kernel integration + validation (kernel design discussed closer to here).
+**HARD RULING (user): LOFO AND k-fold are mandatory validation for the Rossby kernel, actively run, even if scores look worse.** Prefer raw
+temperature readings; fallback = pick a few regions where OHC is computed and refit on them. Existing CV (random 90/10 `train_test_split`,
+`argoebus_gp_physics.py:1559`; random `KFold`, `:2416`) holds out random binned OHC cells, not floats -> published RMSRE/Std-Z are likely optimistic.
+Test the Rossby kernel against PLAIN GPR with `compare_kernels.py` (DM + HLN, already implemented and tracked).
+**Needs approval before any S3/Coiled profile pull (cost).** Open question to user: is the old branch `feat/spatial-window-gp` (11 commits, unpushed) OK to delete? Kept for now.
+
+---
+## 2026-09-19 — [SUPERSEDED 2026-09-20, keep for reference] Spatial moving-window GP pilot (branch `feat/spatial-window-gp`, plan approved)
+**Option 4 (cross-shore sliding window) SCRAPPED by user 2026-09-20. Pilot square-box results (551/614 boxes) stay useful: test whether their fitted theta tracks R_d.**
 
 **Plan:** `.claude/plans/we-need-to-look-mutable-rabbit.md`. Source d150_400, 11 years pooled as replicates,
 boxes +-1.5 deg/90 d and +-2.0 deg/45 d, Matern-0.5 space+time + WhiteKernel, Gaussian noise, per-box mean (no RG mean).
@@ -10,14 +28,14 @@ fix stale comment in `GibbsKernel` header (says Matern-0.5-like, formula is squa
 `Zone.Identifier` files in `References/`.
 
 ---
-## 2026-09-19 — [TABLED, user priority AFTER the GP pilot] MLD, N2 and their seasonality from Argo T/S/P  (NOT STARTED)
+## 2026-09-19 — [MERGED 2026-09-20 into the Rossby-radius item above: steps 1-3] MLD, N2 and their seasonality from Argo T/S/P  (NOT STARTED)
 
 **PLAN (look this up first): `.claude/plans/mld-n2-seasonality-plan.md`** (DRAFT, not approved; needs brainstorm M0 + user approval).
 **Scope (user, updated 2026-09-19):** MLD, N^2 (stratification) and the SEASONALITY of both; time-series-analysis practice on them;
 cross-shore SST gradient. "Heating trends" REMOVED from this item: that is OHC, covered by the spatial-window GP / Gibbs work.
 **Decisions so far:** compute BOTH density-threshold and temperature-threshold MLD, prioritize density. SST: Argo-first (shallowest
 Argo level), optionally combine/compare with OISST later. Data: NEW profile-level T, S, pressure product from the raw Argo zarr
-(`s3://pangeo-forge-argo-v2/argo.zarr`, same source as the existing ingest) so potential density (`gsw.sigma0`) and N^2 can be computed;
+(CORRECTED 2026-09-20: source is Ifremer ERDDAP `ArgoFloats`, NOT the zarr; request `_adjusted` + `_qc` + `data_mode`; local pull, see rossby plan) so potential density (`gsw.sigma0`) and N^2 can be computed;
 `gsw` already installed and used for OHC. Existing parquets only have binned `ohc_per_m`, so they cannot give MLD.
 **First actions when resumed:** M0 brainstorm (open decisions listed in the plan file), M1 read-only sizing of the profile-level table,
 then tests-first. Any S3 write / Coiled run needs explicit approval (cost). Log to recentactions after EACH step.
@@ -145,27 +163,6 @@ default. Neither had a test.
 or delete it and replace with a mocked-ERDDAP integration test.
 
 Last updated: 2026-08-30
-
----
-
-## 2026-07-17 — [ACTIVE #-1] Finish Diebold-Mariano significance test (HLN correction missing)
-
-**Priority:** Resume first next session — pending correctness check before the
-significance claim is used anywhere external-facing (LinkedIn, Gemini briefing, interview prep).
-
-Full findings: `argo_claude_actions/dm_test_review_2026-07-17.md`.
-
-`compare_kernels.py` (Gemini, this session) runs clean and its numbers check out, but it's
-missing half of the methodology agreed in session 18: no small-sample Harvey-Leybourne-Newbold
-(HLN) correction (p-values use standard normal instead of t(N-1), likely overstating
-significance at N=34), and `lag=4` is hardcoded rather than derived from
-`window_size_days/step_size_days − 1` (=3.5 currently).
-
-Next step: add HLN correction + derive lag from config, re-run, and check whether the
-"Gibbs statistically superior on all 3 layers" verdict survives — **Source** layer is the
-one most at risk (closest p-value to 0.05, bootstrap CI already nearly crossing zero).
-
-Last updated: 2026-07-17
 
 ---
 

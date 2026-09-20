@@ -13,7 +13,7 @@ Gibbs work, not here.
 - SST: Argo-first (shallowest Argo level); optionally combine/compare with OISST later. Not decided which for the cross-shore gradient.
 
 ## Data (facts checked in repo)
-- Raw source used by the existing ingest: `s3://pangeo-forge-argo-v2/argo.zarr` (opened in `ArgoEBUSCloud/01_ae_cloud_ingestion.py`),
+- [CORRECTED 2026-09-20 -- MERGED into `rossby-radius-kernel-plan.md`; source is Ifremer ERDDAP `ArgoFloats` via `02_ae_cloud_run.py:74`, not the zarr] (old text follows) Raw source used by the existing ingest: `s3://pangeo-forge-argo-v2/argo.zarr` (opened in `ArgoEBUSCloud/01_ae_cloud_ingestion.py`),
   sliced by lat/lon/time from `get_ae_config(region)` in `ebus_core/ae_utils.py`; Coiled/Dask does the heavy work.
 - Existing parquets hold only binned `ohc_per_m` per layer (no per-profile T/S), so a NEW profile-level T, S, pressure product is needed.
 - `gsw` (3.6.20) is installed and already used in `ebus_core/argoebus_thermodynamics.py` (`SA_from_SP`, `CT_from_t`, `rho`):

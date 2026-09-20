@@ -2,6 +2,33 @@
 
 ---
 
+## 2026-09-20 — Direction change: Rossby-radius kernel; option 4 scrapped; CV hard ruling; todo cleaned
+
+- User scrapped option 4 (cross-shore sliding window) and asked for an R_d = c1/f prior in place of the distance-to-coast Gibbs lengthscale.
+  Branch `feat/rossby_deform_radius_gp` created from `feat/spatial-window-gp` HEAD (user named it). Old branch KEPT (11 commits ahead of
+  main, unpushed, holds pilot code/tests/logs); deletion awaits explicit OK.
+- User's pasted plan saved verbatim with task order + CV ruling: `.claude/plans/rossby-radius-kernel-plan.md` (untracked, live plan).
+- Todo: new TOP item (Rossby); pilot relabelled superseded; tabled MLD/N2 item merged into Rossby steps 1-3; DM/HLN item (#-1) REMOVED.
+  Evidence it was stale: `compare_kernels.py:85-99` has the HLN factor + t-distribution p-values, `:60-63` derives lag = floor((window-1)/step);
+  tracked by git; last commit touching it 2026-09-16. Kept as the tool for testing the Rossby kernel vs plain GPR.
+- CV audit (grepped, not from memory): `analyze_rolling_correlations` uses a random 90/10 `train_test_split` on binned OHC rows
+  (`argoebus_gp_physics.py:1559-1563`); `platform_number` is only used to count floats in the audit (`:1702`). `local_box_cv` uses random
+  `KFold` (`:2416`). LOFO exists (`:581`, `:827`) but the Gibbs runs do not use it. => published RMSRE/Std-Z are interpolation scores and
+  likely optimistic (a float spanning adjacent bins leaks). USER HARD RULING: LOFO + k-fold mandatory for the Rossby kernel, prefer raw
+  temperature, fallback = refit on a few OHC regions.
+- No code changed.
+- Cost analysis for a 1-year californiav3 profile pull (probe of ERDDAP, 10 days June 2015: 17,491 rows, 1.2 MB, 6 s, includes cycle_number):
+  ~640k rows / ~44 MB CSV per year (estimate). USER APPROVED Route A: local pull, no Coiled, no S3 write. Coiled would cost cents but 5/29 earlier ingests
+  hit `unpack requires a buffer` errors and it buys nothing at 44 MB.
+- CORRECTION: the californiav3 parquets came from Ifremer ERDDAP (`02_ae_cloud_run.py:74`), NOT the zarr (`01_ae_cloud_ingestion.py`, older). Fixed in the
+  rossby plan, MLD plan, todo (the 2026-09-19 log entry above further down still says zarr; it is history).
+- Density check (user-approved): we store NO density; `gsw.rho` (in-situ) is computed transiently in `argoebus_thermodynamics.py` and discarded. New table
+  stores raw levels and derives SA/CT/sigma0 + N^2. Existing ingest also requests raw pres/temp/psal with no QC/adjusted filtering (caveat on old OHC parquets).
+  USER DECISION: start with `_adjusted` values (+ `_qc`, `data_mode`); real-time values later for live use.
+- Git housekeeping (user approved all recommendations): committed logs/plan/`.claude/skills/interrupt.md` on the Rossby branch; NIPS PDF + WHOI jpg
+  added to `.gitignore` (unused by docs); 3 tracked `Zone.Identifier` files `git rm`'d; `.local.md` pilot plan left untracked; old branch
+  `feat/spatial-window-gp` deleted after confirming its tip is an ancestor of the Rossby branch (no commits lost).
+
 ## 2026-09-19 — MLD scope updated; lookup plan file written
 
 User: heating trends belong to OHC (GP/Gibbs work), so REMOVED from the MLD item. Scope now: MLD, N^2, their seasonality, time-series

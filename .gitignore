@@ -51,3 +51,7 @@ proposal_for_claudemd.txt
 
 # Windows/WSL download metadata
 *:Zone.Identifier
+
+# Third-party files kept locally, not redistributed
+References/NIPS-2003-nonstationary-covariance-functions-for-gaussian-process-regression-Paper.pdf
+docs/images/whoi_argo_deepoceanwarming.jpg
