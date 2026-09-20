@@ -2,6 +2,28 @@
 
 ---
 
+## 2026-09-19 — Pilot S4 done: full pilot runs (2 configs, Source d150_400, 2010-2020 pooled)
+
+`run_local_window_pilot.py` (repo root, plain script by user choice: config schema is `extra="forbid"` with fixed
+`kernel_type` Literal, so a YAML mode would touch config_schema.py + runner.py + tests). Ran locally, ~5 min per config,
+no errors. Outputs: `AEResults/aelogs/californiav3_localgp_d150_400_h1.5_w90/` and `..._h2_w45/` (audit CSV + per-point
+CV residual pickle; gitignored data). Summary (scratchpad `summ.py`, boxes with no parameter at an optimizer bound):
+
+| config | boxes | median bins/years | theta_t at 400 d bound | lat/lon at bound | std_z pct[5,50,95] | RMSRE med |
+|---|---|---|---|---|---|---|
+| h1.5 / 90 d | 551 | 97 / 9 | 30% | 22% | 0.84 / 0.99 / 1.05 | 2.5% |
+| h2.0 / 45 d | 614 | 92 / 10 | 41% | 16% | 0.82 / 0.98 / 1.04 | 2.7% |
+
+Non-bound boxes only (325 and 331), median correlation ranges by distance to coast (lat km / lon km / time d):
+- h1.5/90d: coastal <150 km (n=25) 137/131/50; mid 150-400 (n=115) 267/230/123; offshore >=400 (n=185) 331/405/216.
+- h2.0/45d: coastal (n=21) 325/216/99; mid (n=143) 305/239/143; offshore (n=167) 308/387/215.
+**Preliminary reading (not a conclusion, no test yet):** lon range and time range increase offshore in both configs;
+lat range only in h1.5. Caveats: coastal cell has only 21-25 boxes; excluding bound-hit boxes (40-60% of all) is a
+selection effect; a 131 km range is barely resolvable with 55 km bins in +-167 km boxes; exponential-kernel ranges are
+not numerically comparable to the Gibbs squared-exponential l_min/l_max. Needs S5 (uncertainty, kurtosis, Gibbs comparison).
+Slip: my Monitor watcher used `pgrep -f` on a string in its own command line, so it never exited (timed out after 30 min
+although the run had finished in ~10); use PID waits instead.
+
 ## 2026-09-19 — Pilot S3 part 2 done: driver `analyze_local_window_gp` + first real-data smoke run
 
 `analyze_local_window_gp(region, lat_step, lon_step, time_step, depth_range, years, half_deg, window_days, step_days,
