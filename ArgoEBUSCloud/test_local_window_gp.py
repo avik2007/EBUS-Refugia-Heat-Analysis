@@ -155,3 +155,62 @@ def test_local_box_cv_reproducible_and_returns_residuals():
     # Sanity: a correct model gives standardized residuals with std near 1.
     z = r1 / s1
     assert 0.6 < np.std(z) < 1.5
+
+
+# -----------------------------------------------------------------------------
+# (e) Driver: analyze_local_window_gp on a small synthetic multi-year table
+# -----------------------------------------------------------------------------
+
+def _dense_frame(n_years=3, n_per_year=500, seed=11):
+    # Like _make_frame but dense enough that every 3-degree box has plenty of bins, and with a
+    # smooth known field (a lat gradient + seasonal wave + noise) so the fit is well behaved.
+    rng = np.random.default_rng(seed)
+    frames = []
+    for yi in range(n_years):
+        origin = 5840.0 + 365.0 * yi
+        df = pd.DataFrame({
+            "time_bin": origin + rng.integers(0, 36, n_per_year) * 10.0,
+            "lat_bin": 35.0 + rng.uniform(-4, 4, n_per_year),
+            "lon_bin": -125.0 + rng.uniform(-4, 4, n_per_year),
+            "platform_number": rng.integers(1000, 1030, n_per_year).astype(str),
+            "dist_to_coast_km": rng.uniform(0, 800, n_per_year),
+        })
+        df["ohc_per_m"] = (3e7 + 1e6 * np.sin(df["time_bin"] / 60.0)
+                           + 5e5 * (df["lat_bin"] - 35.0) + rng.normal(0, 3e5, n_per_year))
+        df["year"] = 2010 + yi
+        df["t_rel"] = df["time_bin"] - origin
+        frames.append(df)
+    return pd.concat(frames, ignore_index=True)
+
+
+def test_analyze_local_window_gp_returns_audit_table(tmp_path):
+    # The driver must return one row per fitted box with finite parameters, respect min_bins,
+    # and write the audit CSV + per-point residual pickle when save_dir is given.
+    from ebus_core.argoebus_gp_physics import analyze_local_window_gp
+    df = _dense_frame()
+    audit = analyze_local_window_gp(
+        region="synthetic", lat_step=0.5, lon_step=0.5, time_step=10.0, depth_range=(150, 400),
+        half_deg=2.0, window_days=90, step_days=180, centre_step_deg=4.0,
+        min_bins=30, min_years=2, df=df, save_dir=str(tmp_path), run_suffix="_unit",
+    )
+    assert len(audit) > 0
+    for col in ("centre_lat", "centre_lon", "t_start", "n_bins", "n_years", "theta_lat_km",
+                "theta_lon_km", "theta_t_days", "phi", "noise", "lml", "rmsre", "std_z",
+                "dist_to_coast_km"):
+        assert col in audit.columns, col
+    assert (audit["n_bins"] >= 30).all()
+    assert np.isfinite(audit[["theta_lat_km", "theta_lon_km", "theta_t_days", "lml", "std_z"]]).all().all()
+    assert len(list(tmp_path.glob("audit_*_unit.csv"))) == 1
+    assert len(list(tmp_path.glob("cv_residuals_*_unit.pkl"))) == 1
+
+
+def test_analyze_local_window_gp_skips_thin_boxes():
+    # A box below min_bins must be skipped silently (no row), never fit on too little data.
+    from ebus_core.argoebus_gp_physics import analyze_local_window_gp
+    df = _dense_frame(n_per_year=20)
+    audit = analyze_local_window_gp(
+        region="synthetic", lat_step=0.5, lon_step=0.5, time_step=10.0, depth_range=(150, 400),
+        half_deg=1.0, window_days=45, step_days=180, centre_step_deg=4.0,
+        min_bins=10_000, min_years=2, df=df,
+    )
+    assert len(audit) == 0

@@ -2,6 +2,25 @@
 
 ---
 
+## 2026-09-19 — Pilot S3 part 2 done: driver `analyze_local_window_gp` + first real-data smoke run
+
+`analyze_local_window_gp(region, lat_step, lon_step, time_step, depth_range, years, half_deg, window_days, step_days,
+centre_step_deg, min_bins, min_years, k_fold_percent, df, save_dir, run_suffix)` appended to `argoebus_gp_physics.py`;
+`local_box_cv` gained optional `return_truth` (default behaviour unchanged). Loads yearly parquets via
+`backfill._infer_s3_path`, `t_rel = time_bin - bin containing Jan 1` (time_bin = days since 1999-01-01, floored to 10 d;
+so my earlier "4 day origin error" caveat was just the 10 d floor, not an error). Per-box standardisation, NO RG mean.
+Tests: `test_local_window_gp.py` 8 passed; full suite 104 passed (96 + 8).
+**Real-data smoke (Source d150_400, 2010-2020, half 1.5 deg, 90 d, 2 windows, 4 deg centre spacing):** 26 boxes, 33 s
+including S3 load (~1.2 s/box -> full 2 deg grid ~470 boxes ~ 10 min, estimate). std_z 0.65-1.07 (mostly 0.95-1.05, raw,
+no calibration), RMSRE median ~2-3% (physical relative error; ohc_per_m is ~3e7 with small variation, so this metric is easy -
+same definition as the Gibbs runs). Output kept in scratchpad only.
+**Finding (same failure class as d_0):** 10/26 boxes (38%) have theta_t at the 400 d upper bound; every box that hit a
+spatial bound (lat 3000 x2, lon 3000 x2, lat 10 x1) also hit the time bound; 2 boxes have noise at ~lower bound; the
+northern (48N) boxes overfit (lml > 0, std_z 0.65-0.68). Temporal range is not identified from 90 d windows. Consequence for
+S5/S6: report implied correlation at fixed lags, exclude/flag bound-hit boxes, and state the bound-hit fraction.
+**Comparison caveat for S5:** Gibbs runs auto-calibrate noise until std_z in 0.9-1.1, so compare std_z only after applying
+the same calibration to the local GP, or compare uncalibrated on both.
+
 ## 2026-09-19 — Pilot S3 part 1 done: helpers implemented, S2 tests green
 
 Appended to `argoebus_gp_physics.py` (existing code untouched): `select_box_window`, `_local_kernel_bounds`,

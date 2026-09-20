@@ -2381,7 +2381,8 @@ def fit_shared_local_gp(groups, n_starts: int = 3) -> dict:
     )
 
 
-def local_box_cv(groups, theta: dict, k_fold_percent: float = 10, seed: int = 42):
+def local_box_cv(groups, theta: dict, k_fold_percent: float = 10, seed: int = 42,
+                 return_truth: bool = False):
     """
     K-fold cross-validation inside a box, at FIXED (already fitted) parameters.
 
@@ -2391,9 +2392,12 @@ def local_box_cv(groups, theta: dict, k_fold_percent: float = 10, seed: int = 42
 
     INPUTS: groups as in fit_shared_local_gp; theta the dict it returned;
         k_fold_percent -- % of a year's points held out per fold (10 -> 10 folds);
-        seed           -- shuffle seed, so runs are reproducible (repo convention: 42).
+        seed           -- shuffle seed, so runs are reproducible (repo convention: 42);
+        return_truth   -- also return the held-out true values (needed to form a relative
+                          error, i.e. RMSRE, after converting back to physical units).
 
-    OUTPUT: (residuals, sigmas) arrays over all held-out points, in the order year by year.
+    OUTPUT: (residuals, sigmas) arrays over all held-out points, in fold order within each year
+        (plus y_true in the same order when return_truth=True).
         residual = y_true - y_pred (standardised units); sigma = predictive std of a NEW
         observation (signal + nugget), so residual/sigma should have std ~1 if calibrated.
     """
@@ -2404,7 +2408,7 @@ def local_box_cv(groups, theta: dict, k_fold_percent: float = 10, seed: int = 42
         theta["theta_t_days"], theta["noise"], fixed=True,
     )
     n_splits_req = max(2, int(round(100.0 / k_fold_percent)))
-    residuals, sigmas = [], []
+    residuals, sigmas, truths = [], [], []
     for X, y in groups:
         n = len(y)
         if n < 2:
@@ -2416,4 +2420,152 @@ def local_box_cv(groups, theta: dict, k_fold_percent: float = 10, seed: int = 42
             mu, sd = gp.predict(X[test_idx], return_std=True)
             residuals.extend(y[test_idx] - mu)
             sigmas.extend(sd)
+            truths.extend(y[test_idx])
+    if return_truth:
+        return np.asarray(residuals), np.asarray(sigmas), np.asarray(truths)
     return np.asarray(residuals), np.asarray(sigmas)
+
+
+def analyze_local_window_gp(
+    region: str,
+    lat_step: float,
+    lon_step: float,
+    time_step: float,
+    depth_range: tuple,
+    years=range(2010, 2021),
+    half_deg: float = 1.5,
+    window_days: float = 90.0,
+    step_days: float = 30.0,
+    centre_step_deg: float = 2.0,
+    min_bins: int = 50,
+    min_years: int = 3,
+    k_fold_percent: float = 10,
+    df: pd.DataFrame | None = None,
+    save_dir: str | None = None,
+    run_suffix: str = "",
+) -> pd.DataFrame:
+    """
+    Spatial moving-window GP: one stationary GP per (lat/lon box x seasonal window), fitted
+    by maximum likelihood with all years pooled as independent replicates.
+
+    WHY: the Gibbs kernel's d_0 (coast-distance midpoint) is not identified per window. This
+    driver asks the same physical question without any kernel shape: do coastal boxes have
+    shorter/longer correlation ranges than offshore boxes? Method follows Kuusela & Stein 2018.
+    Common pipeline signature (region, lat_step, lon_step, time_step, depth_range) so it can
+    be called serially across regions/layers like the other analysis functions.
+
+    INPUTS:
+        region, lat_step, lon_step, time_step, depth_range -- identify the ingested parquets
+            (one per year: s3://.../{region}_{YYYY}0101_{YYYY}1231_res..._d{d0}_{d1}.parquet).
+        years           -- which yearly parquets to pool as replicates.
+        half_deg        -- box half-width in degrees (pilot: 1.5 with 90 d, 2.0 with 45 d).
+        window_days     -- seasonal window length; step_days -- window spacing.
+        centre_step_deg -- spacing of box centres on the lat/lon grid.
+        min_bins, min_years -- a box is skipped (no row) unless it has at least this many
+            bins in total and this many years with >=2 bins (too little data cannot pin ~5
+            parameters).
+        k_fold_percent  -- % held out per fold in the within-box CV.
+        df              -- optional pre-pooled table (columns time_bin, lat_bin, lon_bin,
+            ohc_per_m, dist_to_coast_km, year, t_rel); bypasses S3 (used by tests).
+        save_dir/run_suffix -- if save_dir is given, write audit CSV and per-point CV
+            residual pickle there.
+
+    MEAN HANDLING: NO climatological (RG) mean is used. Per box, ohc_per_m is standardised
+    (mean removed, unit std) over the pooled years in that box.
+
+    OUTPUT: DataFrame, one row per fitted box: centre_lat, centre_lon, t_start, n_bins,
+        n_years, theta_lat_km, theta_lon_km, theta_t_days, phi, noise (standardised units),
+        lml, rmsre (relative error in PHYSICAL ohc_per_m, as in analyze_rolling_correlations),
+        std_z (RAW, i.e. no noise auto-calibration, unlike the Gibbs runs), dist_to_coast_km
+        (mean over the box's bins).
+    """
+    import datetime as _dt
+    import pickle
+
+    # ---- 1. Load and pool the yearly tables (unless a pooled table was passed in). ----
+    if df is None:
+        from ebus_core.backfill import _infer_s3_path
+        frames = []
+        for y in years:
+            path = _infer_s3_path(
+                region, _dt.date(y, 1, 1), _dt.date(y, 12, 31),
+                lat_step, lon_step, time_step, tuple(depth_range),
+            )
+            d = pd.read_parquet(path)
+            d["year"] = y
+            # time_bin is "days since 1999-01-01" floored to time_step. Subtract the bin that
+            # contains Jan 1 of this year so t_rel == 0 is the start of every year and the
+            # same seasonal window lines up across years.
+            jan1 = (pd.Timestamp(y, 1, 1) - pd.Timestamp(1999, 1, 1)).days
+            year_origin = (jan1 // time_step) * time_step
+            d["t_rel"] = d["time_bin"] - year_origin
+            frames.append(d)
+        df = pd.concat(frames, ignore_index=True)
+
+    # ---- 2. Grids of box centres (space) and window starts (season). ----
+    lat_c_grid = np.arange(
+        np.floor(df["lat_bin"].min() / centre_step_deg) * centre_step_deg,
+        df["lat_bin"].max() + centre_step_deg, centre_step_deg,
+    )
+    lon_c_grid = np.arange(
+        np.floor(df["lon_bin"].min() / centre_step_deg) * centre_step_deg,
+        df["lon_bin"].max() + centre_step_deg, centre_step_deg,
+    )
+    t_starts = np.arange(0.0, 365.0 - window_days + 1e-9, step_days)
+
+    rows, residual_store = [], {}
+    for t0 in t_starts:
+        for lat_c in lat_c_grid:
+            for lon_c in lon_c_grid:
+                sub = select_box_window(df, lat_c, lon_c, half_deg, t0, window_days)
+                if len(sub) < min_bins:
+                    continue
+                # ---- 3. Per-box standardisation of the target (no RG mean). ----
+                y_all = sub["ohc_per_m"].to_numpy()
+                mu, sd = float(np.mean(y_all)), float(np.std(y_all))
+                if sd == 0:
+                    continue
+                # ---- 4. Build one (X, y) group per year with >=2 bins. ----
+                lat_km, lon_km = _lonlat_to_local_km(
+                    sub["lat_bin"].to_numpy(), sub["lon_bin"].to_numpy(), lat_c, lon_c
+                )
+                X_all = np.column_stack([lat_km, lon_km, sub["t_rel"].to_numpy() - t0])
+                yr = sub["year"].to_numpy()
+                groups = []
+                for y_id in np.unique(yr):
+                    m = yr == y_id
+                    if m.sum() >= 2:
+                        groups.append((X_all[m], (y_all[m] - mu) / sd))
+                if len(groups) < min_years:
+                    continue
+                # ---- 5. Shared-theta ML fit and within-box CV. ----
+                theta = fit_shared_local_gp(groups)
+                resid, sigma, truth = local_box_cv(
+                    groups, theta, k_fold_percent=k_fold_percent, seed=42, return_truth=True
+                )
+                # Back to physical units for the repo's RMSRE definition.
+                resid_phys = resid * sd
+                truth_phys = truth * sd + mu
+                rmsre = float(np.sqrt(np.mean((resid_phys / (truth_phys + 1e-9)) ** 2)))
+                rows.append(dict(
+                    centre_lat=lat_c, centre_lon=lon_c, t_start=t0,
+                    n_bins=int(sum(len(g[1]) for g in groups)), n_years=len(groups),
+                    theta_lat_km=theta["theta_lat_km"], theta_lon_km=theta["theta_lon_km"],
+                    theta_t_days=theta["theta_t_days"], phi=theta["phi"], noise=theta["noise"],
+                    lml=theta["lml"], rmsre=rmsre, std_z=float(np.std(resid / sigma)),
+                    dist_to_coast_km=float(sub["dist_to_coast_km"].mean()),
+                ))
+                residual_store[(float(lat_c), float(lon_c), float(t0))] = dict(
+                    resid_std=resid, sigma_std=sigma, scale=sd, mean=mu,
+                )
+
+    audit = pd.DataFrame(rows)
+
+    # ---- 6. Persist (optional). ----
+    if save_dir is not None:
+        os.makedirs(save_dir, exist_ok=True)
+        tag = f"{region}_localgp_h{half_deg:g}_w{window_days:g}{run_suffix}"
+        audit.to_csv(os.path.join(save_dir, f"audit_{tag}.csv"), index=False)
+        with open(os.path.join(save_dir, f"cv_residuals_{tag}.pkl"), "wb") as f:
+            pickle.dump(residual_store, f)
+    return audit
