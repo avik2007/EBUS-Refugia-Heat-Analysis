@@ -2,9 +2,20 @@
 
 ---
 
+## 2026-09-19 — Pilot S3 part 1 done: helpers implemented, S2 tests green
+
+Appended to `argoebus_gp_physics.py` (existing code untouched): `select_box_window`, `_local_kernel_bounds`,
+`_build_local_kernel` (ConstantKernel * anisotropic Matern-0.5 + WhiteKernel), `fit_shared_local_gp` (L-BFGS-B on the SUM
+of per-year sklearn log marginal likelihoods, analytic gradients, best of 3 starts), `local_box_cv` (per-year KFold at
+fixed theta, returns per-point residuals + predictive sigma incl. nugget). Evidence: `test_local_window_gp.py` 6 passed;
+full suite 102 passed (96 existing + 6 new). Recovery on synthetic truth lat 300 / lon 500 / t 40 km/km/d, 11 yr x 60 pts:
+seed1 387/616/45, seed2 353/701/40, seed3 193/353/28 (ratios 0.64-1.4: the 1.6x test tolerance is only marginally
+tight for seed 3). One year only (seed 1): lat 617 (2x off), noise 0.01 (overfit) -> supports pooling years.
+Removed one unused variable I had introduced. Driver `analyze_local_window_gp` (S3 part 2) not yet written.
+
 ## 2026-09-19 — Pilot S2 done: tests written first (red)
 
-`ArgoEBUSCloud/test_local_window_gp.py` (7 tests). Fails at collection with
+`ArgoEBUSCloud/test_local_window_gp.py` (6 tests). Fails at collection with
 `ImportError: cannot import name 'fit_shared_local_gp'` = expected, implementation is S3. Interface fixed by the tests:
 `select_box_window(df, lat_c, lon_c, half_deg, t_start, t_span)` (uses per-year `t_rel` so the same seasonal window
 is pooled across years), `fit_shared_local_gp(groups)` -> dict(theta_lat_km, theta_lon_km, theta_t_days, phi, noise, lml),

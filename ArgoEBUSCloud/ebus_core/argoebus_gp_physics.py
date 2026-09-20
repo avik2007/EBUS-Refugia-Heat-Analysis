@@ -2232,3 +2232,188 @@ def plot_float_coverage(
         print(f"  Saved: {path}")
 
     plt.show()
+
+# =============================================================================
+# SPATIAL MOVING-WINDOW (LOCALLY STATIONARY) GP  -- pilot, plan step S3
+# =============================================================================
+# Follows Kuusela & Stein 2018 (Proc R Soc A 474:20180400): instead of one global
+# non-stationary kernel (GibbsKernel), fit an ordinary STATIONARY GP by maximum
+# likelihood inside a small lat/lon box and time window, and let the parameters differ
+# from box to box. Each year of data inside the box is one independent realisation of
+# the same GP, so the box log-likelihood is the SUM of the per-year log-likelihoods
+# with ONE shared parameter set (their eq 3.3). Noise is Gaussian (WhiteKernel); the
+# Student-t nugget of the paper is deliberately not used (unstable Laplace fit).
+# Three helpers are defined here: select_box_window, fit_shared_local_gp, local_box_cv.
+# =============================================================================
+
+from scipy.optimize import minimize as _scipy_minimize
+
+
+def select_box_window(
+    df: pd.DataFrame,
+    lat_c: float,
+    lon_c: float,
+    half_deg: float,
+    t_start: float,
+    t_span: float,
+) -> pd.DataFrame:
+    """
+    Pick the binned observations that fall inside one spatial box and one seasonal window.
+
+    WHY: the local GP is fit only on data near the prediction point, so the first step of
+    every local fit is to cut the pooled multi-year table down to (box x window).
+
+    INPUTS (physical meaning):
+        df        -- pooled binned-Argo table with columns lat_bin, lon_bin (degrees) and
+                     t_rel (days since that YEAR's first time bin). Using t_rel instead of
+                     the absolute time_bin makes the SAME seasonal window line up across
+                     years, which is what lets years act as replicates.
+        lat_c, lon_c -- box centre in degrees.
+        half_deg  -- box half-width in degrees (box is 2*half_deg wide in both lat and lon).
+        t_start   -- window start, days after each year's first bin.
+        t_span    -- window length in days; the window is [t_start, t_start + t_span).
+
+    OUTPUT: the subset of df inside the box and window, all years pooled (may be empty).
+    """
+    # Boolean mask for the box: absolute lat/lon offset from the centre within half_deg.
+    in_box = (
+        (np.abs(df["lat_bin"] - lat_c) <= half_deg)
+        & (np.abs(df["lon_bin"] - lon_c) <= half_deg)
+    )
+    # Half-open time interval so adjacent windows do not double-count a bin.
+    in_window = (df["t_rel"] >= t_start) & (df["t_rel"] < t_start + t_span)
+    return df[in_box & in_window]
+
+
+def _local_kernel_bounds():
+    # Log-space parameter bounds shared by the fit. Chosen wide enough not to bind for a
+    # 3-4 degree box but tight enough to keep the optimiser away from degenerate corners:
+    #   variance phi      : 1e-3 .. 1e2   (data are standardised, so ~1 is typical)
+    #   lat/lon range     : 10 .. 3000 km (one bin is ~55 km; the box is ~330-440 km)
+    #   time range        : 2 .. 400 days (bins are 10 d apart; window is 45-90 d)
+    #   noise variance    : 1e-4 .. 10
+    return dict(
+        phi=(1e-3, 1e2), lat_km=(10.0, 3000.0), lon_km=(10.0, 3000.0),
+        t_days=(2.0, 400.0), noise=(1e-4, 1e1),
+    )
+
+
+def _build_local_kernel(phi, lat_km, lon_km, t_days, noise, fixed=False):
+    # Stationary anisotropic exponential (Matern nu=0.5) covariance in (lat_km, lon_km, t_days)
+    # -- the same family Kuusela & Stein use (their eq 3.2) -- plus a Gaussian nugget.
+    # k(x, x') = phi * exp(-sqrt((dlat/l_lat)^2 + (dlon/l_lon)^2 + (dt/l_t)^2)) + noise*delta.
+    # fixed=True freezes every hyperparameter (used when only evaluating a likelihood).
+    b = _local_kernel_bounds()
+    return (
+        ConstantKernel(phi, b["phi"] if not fixed else "fixed")
+        * Matern(
+            length_scale=[lat_km, lon_km, t_days],
+            length_scale_bounds=(
+                "fixed" if fixed else
+                [b["lat_km"], b["lon_km"], b["t_days"]]
+            ),
+            nu=0.5,
+        )
+        + WhiteKernel(noise, b["noise"] if not fixed else "fixed")
+    )
+
+
+def fit_shared_local_gp(groups, n_starts: int = 3) -> dict:
+    """
+    Maximum-likelihood fit of ONE stationary GP shared by several independent replicates.
+
+    WHY: within a box the years are independent draws of the same field, so the likelihood
+    is the sum over years of log p(y_year | theta). Pooling years multiplies the data per
+    box (needed: one year gives only ~13-50 bins in a 3-4 degree box).
+
+    INPUT groups: list of (X, y), one per year. X has columns [lat_km, lon_km, t_days]
+        (local kilometres relative to the box centre; days relative to the window start).
+        y is the standardised target (zero mean, unit-ish variance) for that year.
+    INPUT n_starts: number of optimiser starting points (the exponential-kernel likelihood
+        can have local optima in the length scales; best of n_starts is kept).
+
+    OUTPUT dict: theta_lat_km, theta_lon_km, theta_t_days (correlation ranges),
+        phi (signal variance), noise (nugget variance), lml (sum of per-year log marginal
+        likelihoods at the optimum).
+    """
+    # Start from a reference kernel so we can read the bounds and the log-parameter layout
+    # (theta order: log phi, log l_lat, log l_lon, log l_t, log noise).
+    ref = _build_local_kernel(1.0, 100.0, 100.0, 30.0, 0.1)
+    bounds = ref.bounds  # (5, 2) array of log-space bounds
+
+    # One GPR per year, built once with optimizer=None: we only use it to evaluate the log
+    # marginal likelihood (and its analytic gradient) at arbitrary theta.
+    gps = [
+        GaussianProcessRegressor(kernel=ref, optimizer=None, alpha=0.0).fit(X, y)
+        for X, y in groups
+    ]
+
+    def neg_shared_lml(theta_log):
+        # Sum of per-year log-likelihoods (and gradients): the replicate likelihood.
+        # Returned negated because scipy minimises.
+        total, grad = 0.0, np.zeros_like(theta_log)
+        for gp in gps:
+            lml, g = gp.log_marginal_likelihood(theta_log, eval_gradient=True)
+            total += lml
+            grad += g
+        return -total, -grad
+
+    # Starting points (physical ranges): three spreads so at least one start is near the truth.
+    starts = [
+        (1.0, 100.0, 100.0, 30.0, 0.1),
+        (1.0, 300.0, 300.0, 60.0, 0.05),
+        (1.0, 50.0, 50.0, 15.0, 0.2),
+    ][:n_starts]
+
+    best = None
+    for s in starts:
+        x0 = _build_local_kernel(*s).theta
+        res = _scipy_minimize(
+            neg_shared_lml, x0, jac=True, method="L-BFGS-B", bounds=bounds
+        )
+        if best is None or res.fun < best.fun:
+            best = res
+
+    phi, lat_km, lon_km, t_days, noise = np.exp(best.x)
+    return dict(
+        theta_lat_km=float(lat_km), theta_lon_km=float(lon_km), theta_t_days=float(t_days),
+        phi=float(phi), noise=float(noise), lml=float(-best.fun),
+    )
+
+
+def local_box_cv(groups, theta: dict, k_fold_percent: float = 10, seed: int = 42):
+    """
+    K-fold cross-validation inside a box, at FIXED (already fitted) parameters.
+
+    WHY: gives per-point standardised residuals for RMSRE / Std-Z and for the heavy-tail
+    (kurtosis, QQ, coverage) diagnostic. Each year is validated separately: replicates are
+    independent, so other years carry no information about a held-out point.
+
+    INPUTS: groups as in fit_shared_local_gp; theta the dict it returned;
+        k_fold_percent -- % of a year's points held out per fold (10 -> 10 folds);
+        seed           -- shuffle seed, so runs are reproducible (repo convention: 42).
+
+    OUTPUT: (residuals, sigmas) arrays over all held-out points, in the order year by year.
+        residual = y_true - y_pred (standardised units); sigma = predictive std of a NEW
+        observation (signal + nugget), so residual/sigma should have std ~1 if calibrated.
+    """
+    from sklearn.model_selection import KFold
+
+    kern = _build_local_kernel(
+        theta["phi"], theta["theta_lat_km"], theta["theta_lon_km"],
+        theta["theta_t_days"], theta["noise"], fixed=True,
+    )
+    n_splits_req = max(2, int(round(100.0 / k_fold_percent)))
+    residuals, sigmas = [], []
+    for X, y in groups:
+        n = len(y)
+        if n < 2:
+            continue  # cannot hold out from a single point
+        cv = KFold(n_splits=min(n_splits_req, n), shuffle=True, random_state=seed)
+        for train_idx, test_idx in cv.split(X):
+            gp = GaussianProcessRegressor(kernel=kern, optimizer=None, alpha=0.0)
+            gp.fit(X[train_idx], y[train_idx])
+            mu, sd = gp.predict(X[test_idx], return_std=True)
+            residuals.extend(y[test_idx] - mu)
+            sigmas.extend(sd)
+    return np.asarray(residuals), np.asarray(sigmas)
