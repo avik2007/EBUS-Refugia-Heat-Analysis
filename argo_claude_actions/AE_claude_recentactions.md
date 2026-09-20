@@ -2,6 +2,18 @@
 
 ---
 
+## 2026-09-19 — User objection to strips; option 4 (cross-shore sliding window) sized
+
+User: coastal strips defeat the purpose of a moving window (which approximates continuously varying parameters). Agreed:
+strips = fixed two-regime partition (like Gibbs sigmoid). Alternative option 4: windows move in coast-following coordinates,
+centred at cross-shore distance d0 = 0,50,...,800 km, half-width h km, along-shore +-L deg lat (2 deg step), 90 d seasonal windows,
+2010-2020 pooled; output = theta(d0) curve, no imposed shape. Sizing (fittable = >=50 bins and >=3 years; 100 candidates per d0):
+along-shore +-3 deg (6 deg long), cross-shore +-75 km: 19 fittable at d0=0, 61 at 50, 90 at 100, ~100 for 150-600 km, 78/63 at 750/800.
++-50 km: 0 at d0=0, 46 at 50, 72 at 100, 83-97 beyond. +-100 km: 46 / 73 / 92 / ~100. Along-shore +-6 deg: only 50 candidates per d0
+(fewer lat centres), fully fittable beyond 100 km. Whole domain along-shore: 10 windows per d0. Versus 21-25 usable coastal square
+boxes before. Caveat: a 150 km wide window cannot resolve a cross-shore range much below ~150 km (55 km bins); the coast tilts
+NW-SE while the kernel axes are lat/lon. Sizing script in scratchpad (`xshore.py`). Decision pending (see todo).
+
 ## 2026-09-19 — Pilot S4 follow-up: how many boxes were dropped, and option 1 (coastal strips) sizing
 
 **Correction:** candidate boxes with ANY data are 829 (h1.5/90d) and 939 (h2.0/45d), not 1100/1210 (those counted empty boxes).
