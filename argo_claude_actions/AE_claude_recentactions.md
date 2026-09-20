@@ -2,6 +2,14 @@
 
 ---
 
+## 2026-09-19 — MLD scope updated; lookup plan file written
+
+User: heating trends belong to OHC (GP/Gibbs work), so REMOVED from the MLD item. Scope now: MLD, N^2, their seasonality, time-series
+practice, cross-shore SST (Argo-first, optionally OISST); need a profile-level T/S/P product to compute potential density.
+Checked (read-only): raw source is `s3://pangeo-forge-argo-v2/argo.zarr` (`01_ae_cloud_ingestion.py`), `gsw` 3.6.20 installed and already
+used for OHC. Wrote `.claude/plans/mld-n2-seasonality-plan.md` (DRAFT, unapproved: method, steps M0-M6, open decisions) and pointed the
+todo item to it. No code, no data pulled, nothing launched.
+
 ## 2026-09-19 — Session pause: pilot tabled at top of todo, MLD tabled below it
 
 User wants a fresh session. Todo order now: (1) pilot, PAUSED, next = confirm option 4 (cross-shore sliding window theta(d0),

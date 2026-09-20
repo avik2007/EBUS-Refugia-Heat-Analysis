@@ -10,20 +10,17 @@ fix stale comment in `GibbsKernel` header (says Matern-0.5-like, formula is squa
 `Zone.Identifier` files in `References/`.
 
 ---
-## 2026-09-19 — [TABLED 2026-09-19, user priority for later] Monitor ocean mixed layer depth (MLD) trends in the CCS  (NOT STARTED, needs brainstorm/plan)
+## 2026-09-19 — [TABLED, user priority AFTER the GP pilot] MLD, N2 and their seasonality from Argo T/S/P  (NOT STARTED)
 
-**User request (full list):** monitor MLD to look for warming trends: (a) heating trends, (b) cross-shore SST gradients,
-(c) enhanced stratification, (d) seasonality. Later added: time series of MLD, N2, seasonality as time-series-analysis practice. **Found (read-only):** no MLD/N2 code exists in the repo (only Antigravity's science review
-`argo_gemini_actions/2026-09-16_diebold_mariano_and_stealth_warming_mld_review.md`, which covers N2 = -g/rho0 drho/dz and MLD
-deepening physics). The ingested parquets hold binned `ohc_per_m` per layer (no per-profile T/S), so MLD/N2 needs a NEW
-profile-level product (T, S, pressure per profile) from the raw Argo ingest, and cross-shore SST needs a surface product
-(shallowest Argo level or external satellite SST). **User decisions (2026-09-19):** (1) compute BOTH density-threshold and temperature-threshold MLD, prioritize density
-(easier to monitor trends; feeds OHC trend work once OHC is interpolated). (2) Deliverable = time series of MLD, N2 and
-seasonality, partly to practise time-series analysis, in parallel with the improved OHC kriging. SST source not chosen:
-treat cross-shore SST as DEFERRED (confirm later). (3) Sequencing: finish GP pilot S4-S6 FIRST, then MLD.
-**Still open (ask at MLD brainstorm):** density threshold values/reference depth, region/years/layers, profile-level
-data source (raw Argo T/S/P re-ingest), time-series methods (trend test, seasonal decomposition), where output lives.
-**Running now:** local-window pilot (`run_local_window_pilot.py`), see the item below; not interrupted.
+**PLAN (look this up first): `.claude/plans/mld-n2-seasonality-plan.md`** (DRAFT, not approved; needs brainstorm M0 + user approval).
+**Scope (user, updated 2026-09-19):** MLD, N^2 (stratification) and the SEASONALITY of both; time-series-analysis practice on them;
+cross-shore SST gradient. "Heating trends" REMOVED from this item: that is OHC, covered by the spatial-window GP / Gibbs work.
+**Decisions so far:** compute BOTH density-threshold and temperature-threshold MLD, prioritize density. SST: Argo-first (shallowest
+Argo level), optionally combine/compare with OISST later. Data: NEW profile-level T, S, pressure product from the raw Argo zarr
+(`s3://pangeo-forge-argo-v2/argo.zarr`, same source as the existing ingest) so potential density (`gsw.sigma0`) and N^2 can be computed;
+`gsw` already installed and used for OHC. Existing parquets only have binned `ohc_per_m`, so they cannot give MLD.
+**First actions when resumed:** M0 brainstorm (open decisions listed in the plan file), M1 read-only sizing of the profile-level table,
+then tests-first. Any S3 write / Coiled run needs explicit approval (cost). Log to recentactions after EACH step.
 
 ---
 
