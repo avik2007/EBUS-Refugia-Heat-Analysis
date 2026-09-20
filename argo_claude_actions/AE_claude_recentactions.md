@@ -2,6 +2,22 @@
 
 ---
 
+## 2026-09-19 — Pilot S4 follow-up: how many boxes were dropped, and option 1 (coastal strips) sizing
+
+**Correction:** candidate boxes with ANY data are 829 (h1.5/90d) and 939 (h2.0/45d), not 1100/1210 (those counted empty boxes).
+**Drop by distance-to-coast class** (candidates -> fitted -> usable = fitted and no parameter at an optimizer bound):
+h1.5/90d: coastal <150 km 148 -> 37 (25%) -> 25 (17%); mid 150-400 200 -> 184 -> 115 (58%); offshore >=400 481 -> 330 -> 185 (38%).
+h2.0/45d: coastal 174 -> 33 (19%) -> 21 (12%); mid 239 -> 214 -> 143 (60%); offshore 526 -> 367 -> 167 (32%).
+Bound-hit rate among fitted: 32-38% coastal/mid, 44-54% offshore. So the earlier "coastal ranges are shorter" reading rests
+on 21-25 non-randomly selected boxes (coastal survivors have most floats; box mean-distance <150 km still mixes shelf and
+offshore water since boxes are 259-333 km wide). NOT an established result.
+**Option 1 sizing (along-shore strips: bins with dist_to_coast < band, +-L/2 deg lat, 2 deg lat step, 30 d window step, 2010-2020
+pooled).** Bins by band (all years): <100 km 694, <150 km 1210, <200 km 1884 of 11127. ~100 candidate strips per config
+(10 lat centres x 10 windows); fittable (>=50 bins, >=3 yr): 150 km band/4 deg/90 d = 49; 200 km/4 deg/90 d = 87;
+100 km/4 deg/90 d = 24; 100 km/3 deg/90 d = 9; 45 d windows roughly halve these (150 km/4 deg/45 d = 22). Strips overlap
+(2 deg step, 90 d window, 30 d step), so independent strips are far fewer than counted; expect 30-40% more lost to bound hits.
+Script in scratchpad (`strips.py`, `dropped.py`), not in repo.
+
 ## 2026-09-19 — Pilot S4 done: full pilot runs (2 configs, Source d150_400, 2010-2020 pooled)
 
 `run_local_window_pilot.py` (repo root, plain script by user choice: config schema is `extra="forbid"` with fixed

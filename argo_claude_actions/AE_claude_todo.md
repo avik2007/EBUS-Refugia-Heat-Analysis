@@ -19,7 +19,7 @@ data source (raw Argo T/S/P re-ingest), time-series methods (trend test, seasona
 
 **Plan:** `.claude/plans/we-need-to-look-mutable-rabbit.md`. Source d150_400, 11 years pooled as replicates,
 boxes +-1.5 deg/90 d and +-2.0 deg/45 d, Matern-0.5 space+time + WhiteKernel, Gaussian noise, per-box mean (no RG mean).
-**Done:** S1 branch+logs, S2 tests, S3 (helpers + driver, 104 tests green), S4 (both pilot runs done, 551/614 boxes; 30-41% hit theta_t bound). **Next:** S5 compare vs Gibbs +
+**Done:** S1 branch+logs, S2 tests, S3 (helpers + driver, 104 tests green), S4 (both pilot runs done, 551/614 boxes; 30-41% hit theta_t bound). **DECISION PENDING (user):** coastal coverage only 12-17% of coastal candidate boxes; choose option 1 (along-shore coastal strips, e.g. 150 km band/4 deg/90 d = ~49 fittable) vs 2 (two-region fit) vs 3 (keep boxes, report loss) BEFORE S5. **Next:** S5 compare vs Gibbs +
 kurtosis check, S6 coast-vs-offshore length-scale read, S7 PR. Log to recentactions after EACH step.
 **Deferred by user:** AWS/Coiled optimizer test; 32 remaining LML sweeps. **Open small items:** commit or ignore
 `.claude/skills/`; NIPS PDF + WHOI jpg (third-party, public repo); `origin/feat/github-pages-portfolio` delete?;
