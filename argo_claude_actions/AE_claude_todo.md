@@ -1,3 +1,20 @@
+## 2026-09-19 — [TOP, USER PRIORITY] Monitor ocean mixed layer depth (MLD) trends in the CCS  (NOT STARTED, needs brainstorm/plan)
+
+**User request:** begin monitoring MLD to look for warming trends: heating trends, cross-shore SST gradients, enhanced
+stratification, seasonality. **Found (read-only):** no MLD/N2 code exists in the repo (only Antigravity's science review
+`argo_gemini_actions/2026-09-16_diebold_mariano_and_stealth_warming_mld_review.md`, which covers N2 = -g/rho0 drho/dz and MLD
+deepening physics). The ingested parquets hold binned `ohc_per_m` per layer (no per-profile T/S), so MLD/N2 needs a NEW
+profile-level product (T, S, pressure per profile) from the raw Argo ingest, and cross-shore SST needs a surface product
+(shallowest Argo level or external satellite SST). **User decisions (2026-09-19):** (1) compute BOTH density-threshold and temperature-threshold MLD, prioritize density
+(easier to monitor trends; feeds OHC trend work once OHC is interpolated). (2) Deliverable = time series of MLD, N2 and
+seasonality, partly to practise time-series analysis, in parallel with the improved OHC kriging. SST source not chosen:
+treat cross-shore SST as DEFERRED (confirm later). (3) Sequencing: finish GP pilot S4-S6 FIRST, then MLD.
+**Still open (ask at MLD brainstorm):** density threshold values/reference depth, region/years/layers, profile-level
+data source (raw Argo T/S/P re-ingest), time-series methods (trend test, seasonal decomposition), where output lives.
+**Running now:** local-window pilot (`run_local_window_pilot.py`), see the item below; not interrupted.
+
+---
+
 ## 2026-09-19 — [TOP] Spatial moving-window GP pilot (branch `feat/spatial-window-gp`, plan approved)
 
 **Plan:** `.claude/plans/we-need-to-look-mutable-rabbit.md`. Source d150_400, 11 years pooled as replicates,
