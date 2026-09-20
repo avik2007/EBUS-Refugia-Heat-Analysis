@@ -113,6 +113,10 @@ Key directories:
 
 **`/interrupt` command**: type `/interrupt` at any time to halt execution and write a checkpoint to `argo_claude_actions/checkpoint.md`. Resumes cleanly in the next message.
 
+**Log after EVERY step**: when a plan step finishes, immediately append to `AE_claude_recentactions.md` (what, evidence) and update `AE_claude_todo.md` before starting the next step. Never batch to the end.
+
+**Verify pipeline claims against code, not specs**: e.g. we do NOT use the RG mean (`climatology_source` is only a label); the GPR target is `StandardScaler`-ed `ohc_per_m`. Grep before asserting what the pipeline does (lesson #8).
+
 **`AEResults/` is at `ArgoEBUSAnalysis/`**, not inside `ArgoEBUSCloud/`. Paths must traverse up: `os.path.join(base_dir, "..", "AEResults", ...)`.
 
 <!-- code-review-graph MCP tools -->

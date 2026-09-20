@@ -2,6 +2,36 @@
 
 ---
 
+## 2026-09-19 — Git cleanup done + pilot Step 0 (sizing) + S1 (branch, logs)
+
+**Git (evidence: `git log`, `gh pr view 10`):** 4 grouped commits pushed on the old fix branch; PR #10 merged as merge
+commit `b6bdb33` (main is protected: direct push rejected, "Changes must be made through a pull request"). Deleted local
+`feature/depth-aware-float-census` (+ worktree), `feat/github-pages-portfolio`, `fix/portfolio-url` (`-D`; unique patch
+already in main); deleted remote `gaussian-kriging-rework`, `feat/mlops-phase2`. Left: `origin/feat/github-pages-portfolio`
+(merged; user did not list it). Untracked, deliberately not committed: `.claude/skills/`, NIPS PDF, WHOI jpg.
+Slip: I chained `git branch -f main origin/main` after a failed push; no commit lost (all were on the branch).
+
+**Step 0 (read-only, S3 parquets, Source d150_400, 2010-2020):** 2015 alone = 1383 binned rows; +-2 deg box in a 45 d
+window = median 13 bins / 3 floats. Pooling the same window over 11 years (years = replicates):
+
+| half-width | window | median bins | frac boxes >=50 bins | median float-years |
+|---|---|---|---|---|
+| 1.0 deg | 45 d / 90 d | 21 / 40 | 0.02 / 0.36 | 7 / 9 |
+| 1.5 deg | 45 d / 90 d | 46 / 90 | 0.44 / 0.83 | 13 / 17 |
+| 2.0 deg | 45 d / 90 d | 77 / 152 | 0.77 / 0.90 | 21 / 26 |
+
+Domain lat 30.25-47.75, lon -134.75 to -116.75; 11% of bins < 100 km from coast, 30% < 200 km. Decision: pilot with
++-1.5 deg/90 d and +-2.0 deg/45 d; +-1.0 dropped. Sizing script was in scratchpad (`step0c.py`, not kept in repo).
+Caveat: sizing used a day-of-year origin that is ~4 d off (2015 bin 5840 = 2014-12-28); irrelevant for sizing.
+
+**Correction (user):** our pipeline does NOT use the RG mean. Verified: `climatology_source` (`config_schema.py:205`)
+is only a label; GPR sees `ohc_per_m` through `StandardScaler` (per-window constant mean). My earlier table row "RG mean"
+came from the April spec, unchecked. Plan updated: local driver removes the mean per box (pooled years).
+
+**S1 done:** branch `feat/spatial-window-gp` created from main (user-approved); plan file
+`.claude/plans/we-need-to-look-mutable-rabbit.md` updated; local copy `.claude/plans/spatial-window-gp-pilot.local.md`.
+Process rule added by user: log each step here right after it finishes (recorded in plan + CLAUDE.md).
+
 ## 2026-09-19 — Direction change: spatial moving-window GP; AWS/Coiled closed out; git cleanup started
 
 - User asked why no spatially local GP was tried. Record: never considered in specs; d_0 became a per-window

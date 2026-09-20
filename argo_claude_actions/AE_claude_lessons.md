@@ -58,6 +58,15 @@ Each entry follows this structure:
 - **Rule**: before presenting a todo item as pending or recommending it as next, check `git log` and grep the tests/code for evidence it is already done, and read any doc line before characterising what it says. Cite the evidence (test names + line numbers, commit hash). Todo entries older than the last few commits are suspect by default.
 - **Why**: a todo list is a snapshot; git and the test files are the truth. Re-proposing done work wastes the user's attention and erodes trust in the list.
 
+### 8. Copied a claim from a spec into a comparison table without checking the code; batched progress logging
+
+- **Mistake** (2026-09-19): my Kuusela-vs-ours table said we use the "RG mean"; that came from the April spec.
+  The code never loads it (`climatology_source` is only a label; the GPR sees `StandardScaler`-ed `ohc_per_m`). User
+  corrected me. Same session: I was updating todo/recentactions in batches instead of after each step.
+- **Rule**: verify any statement about what our pipeline does against the code (grep) before putting it in a table or
+  plan; specs describe intent, code is truth. Log to `AE_claude_recentactions.md` (and todo) after EACH step, not at the end.
+- **Why**: specs are stale; per-step logs are the only handoff that survives `/clear` or a crash.
+
 ---
 
 _Update this file immediately after any user correction._
