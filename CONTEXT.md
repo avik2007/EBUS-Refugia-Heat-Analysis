@@ -12,4 +12,4 @@ its 11 commits are here). Live plan: `.claude/plans/rossby-radius-kernel-plan.md
 ## Next Steps
 - (1) Compare 2015 MLD to a published climatology (de Boyer Montegut 2004 or Holte et al. 2017), (2) fit tanh to sigma0, (3) split MLD by region.
 - 2015 results: 2,170 QC profiles; MLD medians 30-43 dbar by definition; pycnocline 28-80 dbar. Figures in `AEResults/aeplots/rossby_profiles_2015/`.
-- Uncommitted: pilot docstrings/hints, CLAUDE.md, lessons, logs. Commit only with user OK.
+- All work committed on the branch (b5a1c92, 3448186), not pushed, no PR. Push/PR only when the user asks.
