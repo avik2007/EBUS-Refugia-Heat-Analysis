@@ -5,12 +5,19 @@ maximum likelihood inside a small lat/lon box and time window; each YEAR of data
 box is an independent realisation of the same GP, so the log-likelihood is the SUM of the
 per-year log-likelihoods with one shared set of parameters.
 
+STATUS / USAGE (verified 2026-09-20): covers the PILOT code only (superseded 2026-09-20 by the Rossby-radius
+direction). 8 tests: box selection x3, known-scale recovery, shared-likelihood identity, CV reproducibility,
+driver x2. All synthetic data, no network. Last full green run recorded in the logs at plan step S3 (104-test
+suite); not re-run this session. They test that the pilot code is correct, not that the pilot's science holds.
+
 These tests are written BEFORE the implementation (plan step S2). The three functions under
 test are imported from ebus_core.argoebus_gp_physics:
     select_box_window(df, lat_c, lon_c, half_deg, t_start, t_span)
     fit_shared_local_gp(groups)
     local_box_cv(groups, theta, k_fold_percent, seed)
 """
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -29,7 +36,7 @@ from ebus_core.argoebus_gp_physics import (
 # checked against ground truth (a recovery test), not just for "runs without error".
 # -----------------------------------------------------------------------------
 
-def _make_frame(n_years=3, n_per_year=40, seed=0):
+def _make_frame(n_years: int = 3, n_per_year: int = 40, seed: int = 0) -> pd.DataFrame:
     # Builds a fake binned-Argo table shaped like the real parquet: columns time_bin (days),
     # lat_bin/lon_bin (degrees), ohc_per_m (target), platform_number, dist_to_coast_km, plus
     # 'year' (which parquet the row came from). Times are days from an arbitrary origin, one
@@ -52,8 +59,9 @@ def _make_frame(n_years=3, n_per_year=40, seed=0):
     return pd.concat(frames, ignore_index=True)
 
 
-def _synthetic_groups(true_ls=(300.0, 500.0, 40.0), phi=1.0, noise=0.05,
-                      n_years=11, n_per_year=60, seed=1):
+def _synthetic_groups(true_ls: tuple[float, float, float] = (300.0, 500.0, 40.0), phi: float = 1.0,
+                      noise: float = 0.05, n_years: int = 11, n_per_year: int = 60,
+                      seed: int = 1) -> list[tuple[np.ndarray, np.ndarray]]:
     # Draws n_years INDEPENDENT realisations of a zero-mean GP with Matern(nu=0.5) kernel,
     # anisotropic length scales (lat_km, lon_km, t_days) = true_ls, variance phi, plus white
     # noise. Returns a list of (X, y) tuples, one per year, with X columns [lat_km, lon_km, t_days].
@@ -76,7 +84,7 @@ def _synthetic_groups(true_ls=(300.0, 500.0, 40.0), phi=1.0, noise=0.05,
 # (a) Box selection
 # -----------------------------------------------------------------------------
 
-def test_select_box_window_respects_box_and_window():
+def test_select_box_window_respects_box_and_window() -> None:
     # Every returned row must lie inside +-half_deg of the centre in BOTH lat and lon, and
     # inside [t_start, t_start + t_span) of the per-year relative time.
     df = _make_frame()
@@ -87,14 +95,14 @@ def test_select_box_window_respects_box_and_window():
     assert ((out["t_rel"] >= 90.0) & (out["t_rel"] < 180.0)).all()
 
 
-def test_select_box_window_pools_multiple_years():
+def test_select_box_window_pools_multiple_years() -> None:
     # The same seasonal window must be pulled from EVERY year (replicates), not just one.
     df = _make_frame(n_years=4, n_per_year=200)
     out = select_box_window(df, lat_c=35.0, lon_c=-125.0, half_deg=3.0, t_start=0.0, t_span=180.0)
     assert out["year"].nunique() == 4
 
 
-def test_select_box_window_excludes_outside():
+def test_select_box_window_excludes_outside() -> None:
     # A box far from all data returns an empty frame, not an error.
     df = _make_frame()
     out = select_box_window(df, lat_c=10.0, lon_c=-60.0, half_deg=1.0, t_start=0.0, t_span=90.0)
@@ -105,7 +113,7 @@ def test_select_box_window_excludes_outside():
 # (b) Recovery of known length scales from replicate years
 # -----------------------------------------------------------------------------
 
-def test_fit_shared_local_gp_recovers_known_scales():
+def test_fit_shared_local_gp_recovers_known_scales() -> None:
     # 11 independent years x 60 points drawn from a GP with scales (300, 500, 40). The fitted
     # scales must be within a factor of 1.6 of truth (ML on ~660 points is not exact; the
     # tolerance is deliberately generous but rules out order-of-magnitude failures).
@@ -122,7 +130,7 @@ def test_fit_shared_local_gp_recovers_known_scales():
 # (c) Shared-theta likelihood equals the sum of per-year sklearn likelihoods
 # -----------------------------------------------------------------------------
 
-def test_shared_lml_is_sum_of_per_year_lml():
+def test_shared_lml_is_sum_of_per_year_lml() -> None:
     # The reported lml must equal sum_i log p(y_i | theta) computed independently through
     # sklearn for each year at the fitted parameters (Kuusela eq 3.3).
     groups = _synthetic_groups(n_years=4, n_per_year=30, seed=3)
@@ -142,7 +150,7 @@ def test_shared_lml_is_sum_of_per_year_lml():
 # (d) Cross-validation is reproducible and returns per-point residuals
 # -----------------------------------------------------------------------------
 
-def test_local_box_cv_reproducible_and_returns_residuals():
+def test_local_box_cv_reproducible_and_returns_residuals() -> None:
     # Same seed -> identical residuals/sigmas. Residuals and sigmas are per held-out point
     # (needed for the kurtosis / QQ heavy-tail diagnostic), so lengths must match and sigma > 0.
     groups = _synthetic_groups(n_years=3, n_per_year=40, seed=5)
@@ -161,7 +169,7 @@ def test_local_box_cv_reproducible_and_returns_residuals():
 # (e) Driver: analyze_local_window_gp on a small synthetic multi-year table
 # -----------------------------------------------------------------------------
 
-def _dense_frame(n_years=3, n_per_year=500, seed=11):
+def _dense_frame(n_years: int = 3, n_per_year: int = 500, seed: int = 11) -> pd.DataFrame:
     # Like _make_frame but dense enough that every 3-degree box has plenty of bins, and with a
     # smooth known field (a lat gradient + seasonal wave + noise) so the fit is well behaved.
     rng = np.random.default_rng(seed)
@@ -183,7 +191,7 @@ def _dense_frame(n_years=3, n_per_year=500, seed=11):
     return pd.concat(frames, ignore_index=True)
 
 
-def test_analyze_local_window_gp_returns_audit_table(tmp_path):
+def test_analyze_local_window_gp_returns_audit_table(tmp_path: Path) -> None:
     # The driver must return one row per fitted box with finite parameters, respect min_bins,
     # and write the audit CSV + per-point residual pickle when save_dir is given.
     from ebus_core.argoebus_gp_physics import analyze_local_window_gp
@@ -204,7 +212,7 @@ def test_analyze_local_window_gp_returns_audit_table(tmp_path):
     assert len(list(tmp_path.glob("cv_residuals_*_unit.pkl"))) == 1
 
 
-def test_analyze_local_window_gp_skips_thin_boxes():
+def test_analyze_local_window_gp_skips_thin_boxes() -> None:
     # A box below min_bins must be skipped silently (no row), never fit on too little data.
     from ebus_core.argoebus_gp_physics import analyze_local_window_gp
     df = _dense_frame(n_per_year=20)

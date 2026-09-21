@@ -2244,9 +2244,28 @@ def plot_float_coverage(
 # with ONE shared parameter set (their eq 3.3). Noise is Gaussian (WhiteKernel); the
 # Student-t nugget of the paper is deliberately not used (unstable Laplace fit).
 # Three helpers are defined here: select_box_window, fit_shared_local_gp, local_box_cv.
+#
+# STATUS / HOW MUCH THIS HAS BEEN USED (verified 2026-09-20 by grep of callers + output files):
+#   * PILOT ONLY, and SUPERSEDED as the main direction on 2026-09-20 (project moved to a Rossby-radius
+#     kernel, see .claude/plans/rossby-radius-kernel-plan.md). Kept because it is tested, works, and its
+#     fitted boxes are a cheap reference for checking whether a Rossby-radius field explains local scales.
+#   * The ONLY caller of everything in this block is run_local_window_pilot.py (repo root) plus
+#     ArgoEBUSCloud/test_local_window_gp.py. It is NOT wired into the YAML config schema, aebus_cli.py,
+#     runner.py, or any Gibbs/Matern comparison. Nothing downstream consumes its output.
+#   * Real runs so far: 2 (Source layer d150_400, years 2010-2020 pooled): half-width 1.5 deg / 90 d window
+#     -> 551 fitted boxes, half-width 2.0 deg / 45 d -> 614 boxes, ~5 min each, output in
+#     AEResults/aelogs/californiav3_localgp_d150_400_h1.5_w90/ and ..._h2_w45/.
+#   * Findings are PRELIMINARY and no conclusion was drawn: 30-41% of boxes hit the time-range bound,
+#     only 12-17% of coastal candidate boxes were usable, so a coast-vs-offshore reading is NOT established.
+#     The planned comparison against Gibbs (plan S5) and the physical read (S6) were never done.
+#   * CAVEAT: cross-validation here (local_box_cv) is a RANDOM within-year KFold on binned OHC cells, NOT
+#     leave-one-float-out and NOT on raw temperature, so RMSRE/Std-Z from it are interpolation scores and
+#     likely optimistic (user ruling 2026-09-20: LOFO + k-fold are mandatory for the Rossby kernel).
 # =============================================================================
 
+from collections.abc import Iterable
 from scipy.optimize import minimize as _scipy_minimize
+from sklearn.gaussian_process.kernels import Kernel
 
 
 def select_box_window(
@@ -2274,6 +2293,10 @@ def select_box_window(
         t_span    -- window length in days; the window is [t_start, t_start + t_span).
 
     OUTPUT: the subset of df inside the box and window, all years pooled (may be empty).
+
+    USAGE STATUS: pilot only. Called by analyze_local_window_gp (which ran twice on real data) and by 3
+    unit tests. Selects SQUARE lat/lon boxes; this shape is why only 12-17% of coastal boxes were usable.
+    Not used by any Gibbs / Matern / config-driven run.
     """
     # Boolean mask for the box: absolute lat/lon offset from the centre within half_deg.
     in_box = (
@@ -2285,7 +2308,10 @@ def select_box_window(
     return df[in_box & in_window]
 
 
-def _local_kernel_bounds():
+def _local_kernel_bounds() -> dict[str, tuple[float, float]]:
+    # USAGE STATUS: pilot only (used by _build_local_kernel). In the two real pilot runs 30-41% of boxes
+    # still pinned the time range at its 400 d bound and 16-22% pinned a lat/lon bound, so these bounds
+    # bind often; treat those boxes' ranges as "at least this long", not as estimates.
     # Log-space parameter bounds shared by the fit. Chosen wide enough not to bind for a
     # 3-4 degree box but tight enough to keep the optimiser away from degenerate corners:
     #   variance phi      : 1e-3 .. 1e2   (data are standardised, so ~1 is typical)
@@ -2298,7 +2324,11 @@ def _local_kernel_bounds():
     )
 
 
-def _build_local_kernel(phi, lat_km, lon_km, t_days, noise, fixed=False):
+def _build_local_kernel(phi: float, lat_km: float, lon_km: float, t_days: float, noise: float,
+                        fixed: bool = False) -> Kernel:
+    # USAGE STATUS: pilot only (used by fit_shared_local_gp and local_box_cv). NOT the same kernel as the
+    # Gibbs run: this is a stationary exponential (Matern 0.5), Gibbs is squared-exponential, so ranges
+    # from the two are not numerically comparable.
     # Stationary anisotropic exponential (Matern nu=0.5) covariance in (lat_km, lon_km, t_days)
     # -- the same family Kuusela & Stein use (their eq 3.2) -- plus a Gaussian nugget.
     # k(x, x') = phi * exp(-sqrt((dlat/l_lat)^2 + (dlon/l_lon)^2 + (dt/l_t)^2)) + noise*delta.
@@ -2318,7 +2348,7 @@ def _build_local_kernel(phi, lat_km, lon_km, t_days, noise, fixed=False):
     )
 
 
-def fit_shared_local_gp(groups, n_starts: int = 3) -> dict:
+def fit_shared_local_gp(groups: list[tuple[np.ndarray, np.ndarray]], n_starts: int = 3) -> dict[str, float]:
     """
     Maximum-likelihood fit of ONE stationary GP shared by several independent replicates.
 
@@ -2335,6 +2365,10 @@ def fit_shared_local_gp(groups, n_starts: int = 3) -> dict:
     OUTPUT dict: theta_lat_km, theta_lon_km, theta_t_days (correlation ranges),
         phi (signal variance), noise (nugget variance), lml (sum of per-year log marginal
         likelihoods at the optimum).
+
+    USAGE STATUS: pilot only. Ran ~1,165 real fits (551 + 614 boxes, 3 optimizer starts each) inside the
+    two pilot runs, plus 2 unit tests (known-scale recovery on synthetic replicates; likelihood equals the
+    sum of per-year sklearn likelihoods). Never compared head-to-head with GibbsKernel.
     """
     # Start from a reference kernel so we can read the bounds and the log-parameter layout
     # (theta order: log phi, log l_lat, log l_lon, log l_t, log noise).
@@ -2381,8 +2415,9 @@ def fit_shared_local_gp(groups, n_starts: int = 3) -> dict:
     )
 
 
-def local_box_cv(groups, theta: dict, k_fold_percent: float = 10, seed: int = 42,
-                 return_truth: bool = False):
+def local_box_cv(groups: list[tuple[np.ndarray, np.ndarray]], theta: dict[str, float],
+                 k_fold_percent: float = 10.0, seed: int = 42,
+                 return_truth: bool = False) -> tuple[np.ndarray, ...]:
     """
     K-fold cross-validation inside a box, at FIXED (already fitted) parameters.
 
@@ -2400,6 +2435,10 @@ def local_box_cv(groups, theta: dict, k_fold_percent: float = 10, seed: int = 42
         (plus y_true in the same order when return_truth=True).
         residual = y_true - y_pred (standardised units); sigma = predictive std of a NEW
         observation (signal + nugget), so residual/sigma should have std ~1 if calibrated.
+
+    USAGE STATUS: pilot only; ran in the two real pilot runs and 1 unit test. WARNING: this is a random
+    within-year KFold on binned cells, so a float that spans adjacent bins leaks between train and test.
+    It is NOT leave-one-float-out. Do not quote its RMSRE/Std-Z as float-independent skill.
     """
     from sklearn.model_selection import KFold
 
@@ -2431,15 +2470,15 @@ def analyze_local_window_gp(
     lat_step: float,
     lon_step: float,
     time_step: float,
-    depth_range: tuple,
-    years=range(2010, 2021),
+    depth_range: tuple[float, float],
+    years: Iterable[int] = range(2010, 2021),
     half_deg: float = 1.5,
     window_days: float = 90.0,
     step_days: float = 30.0,
     centre_step_deg: float = 2.0,
     min_bins: int = 50,
     min_years: int = 3,
-    k_fold_percent: float = 10,
+    k_fold_percent: float = 10.0,
     df: pd.DataFrame | None = None,
     save_dir: str | None = None,
     run_suffix: str = "",
@@ -2478,6 +2517,11 @@ def analyze_local_window_gp(
         lml, rmsre (relative error in PHYSICAL ohc_per_m, as in analyze_rolling_correlations),
         std_z (RAW, i.e. no noise auto-calibration, unlike the Gibbs runs), dist_to_coast_km
         (mean over the box's bins).
+
+    USAGE STATUS: pilot only, superseded 2026-09-20. Real runs: 2 (via run_local_window_pilot.py, Source
+    layer d150_400, 2010-2020; 551 and 614 boxes). Unit-tested on synthetic tables (2 driver tests). Not in
+    the config schema, CLI or runner. Its results were never compared to Gibbs and no conclusion was drawn.
+    See the STATUS block at the top of this section.
     """
     import datetime as _dt
     import pickle
@@ -2503,6 +2547,10 @@ def analyze_local_window_gp(
         df = pd.concat(frames, ignore_index=True)
 
     # ---- 2. Grids of box centres (space) and window starts (season). ----
+    # Box centres sit on a regular lat/lon grid spaced centre_step_deg apart (2 deg => neighbouring boxes of width
+    # 2*half_deg overlap, so each observation is used by several boxes). The grid starts at the first multiple of the
+    # spacing at or below the smallest bin and runs one spacing past the largest, so it covers the whole data extent.
+    # Empty or thin boxes are skipped later (min_bins), so over-covering costs nothing.
     lat_c_grid = np.arange(
         np.floor(df["lat_bin"].min() / centre_step_deg) * centre_step_deg,
         df["lat_bin"].max() + centre_step_deg, centre_step_deg,
@@ -2511,31 +2559,45 @@ def analyze_local_window_gp(
         np.floor(df["lon_bin"].min() / centre_step_deg) * centre_step_deg,
         df["lon_bin"].max() + centre_step_deg, centre_step_deg,
     )
+    # Window starts, in days after each year's first time bin (t_rel). The last window must still fit inside a
+    # 365-day year, hence the upper limit 365 - window_days; the 1e-9 keeps an exactly-fitting last start included
+    # despite floating-point round-off. Because t_rel is relative to each year, the SAME calendar window is cut from
+    # every year, which is what makes the years independent replicates of one seasonal state.
     t_starts = np.arange(0.0, 365.0 - window_days + 1e-9, step_days)
 
+    # rows -> one audit row per fitted box; residual_store -> per-point CV residuals keyed by (lat, lon, t_start),
+    # saved so a heavy-tail (kurtosis / QQ) check can be done later without refitting.
     rows, residual_store = [], {}
     for t0 in t_starts:
         for lat_c in lat_c_grid:
             for lon_c in lon_c_grid:
                 sub = select_box_window(df, lat_c, lon_c, half_deg, t0, window_days)
+                # Too few bins cannot pin ~5 hyperparameters (phi, 3 ranges, noise); skip silently, no row.
                 if len(sub) < min_bins:
                     continue
                 # ---- 3. Per-box standardisation of the target (no RG mean). ----
                 y_all = sub["ohc_per_m"].to_numpy()
+                # mu, sd: mean and spread of ohc_per_m over ALL pooled years in this box (the per-box mean stands in
+                # for the missing climatological mean; interannual shifts therefore stay in the signal as variance).
                 mu, sd = float(np.mean(y_all)), float(np.std(y_all))
                 if sd == 0:
-                    continue
+                    continue  # constant data cannot be standardised (divide by zero) and carry no covariance information
                 # ---- 4. Build one (X, y) group per year with >=2 bins. ----
+                # Convert each bin's lat/lon (degrees) to kilometres east/north of the box centre so the kernel's
+                # length scales are physical distances (a degree of longitude is shorter than a degree of latitude).
                 lat_km, lon_km = _lonlat_to_local_km(
                     sub["lat_bin"].to_numpy(), sub["lon_bin"].to_numpy(), lat_c, lon_c
                 )
+                # Design matrix columns: [north offset km, east offset km, days since window start].
                 X_all = np.column_stack([lat_km, lon_km, sub["t_rel"].to_numpy() - t0])
                 yr = sub["year"].to_numpy()
                 groups = []
                 for y_id in np.unique(yr):
                     m = yr == y_id
+                    # A year needs >= 2 bins to say anything about covariance (and to be split in cross-validation).
                     if m.sum() >= 2:
                         groups.append((X_all[m], (y_all[m] - mu) / sd))
+                # Need enough independent replicate years for the shared-parameter likelihood to be meaningful.
                 if len(groups) < min_years:
                     continue
                 # ---- 5. Shared-theta ML fit and within-box CV. ----
@@ -2543,9 +2605,13 @@ def analyze_local_window_gp(
                 resid, sigma, truth = local_box_cv(
                     groups, theta, k_fold_percent=k_fold_percent, seed=42, return_truth=True
                 )
-                # Back to physical units for the repo's RMSRE definition.
+                # Undo the standardisation (multiply by sd, add back mu) to get residuals and true values in physical
+                # ohc_per_m units, because the repo's RMSRE is defined on relative error in physical units.
                 resid_phys = resid * sd
                 truth_phys = truth * sd + mu
+                # RMSRE = root-mean-square of (residual / true value); +1e-9 only guards a division by an exact zero.
+                # std_z (below) = std of residual/sigma: ~1 means the predictive uncertainty is calibrated, >1 means
+                # over-confident, <1 under-confident. It is RAW here (no noise auto-calibration as in the Gibbs runs).
                 rmsre = float(np.sqrt(np.mean((resid_phys / (truth_phys + 1e-9)) ** 2)))
                 rows.append(dict(
                     centre_lat=lat_c, centre_lon=lon_c, t_start=t0,
