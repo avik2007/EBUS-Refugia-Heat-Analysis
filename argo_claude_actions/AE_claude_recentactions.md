@@ -2,6 +2,71 @@
 
 ---
 
+## 2026-09-20 (later) — Pilot docstrings; 2015 adjusted-values pull + QC/physics audit (Rossby step 1 sizing, read-only, local)
+
+- Pilot code docstrings now state context + real usage (STATUS blocks): `argoebus_gp_physics.py` section header + `select_box_window`,
+  `_local_kernel_bounds`, `_build_local_kernel`, `fit_shared_local_gp`, `local_box_cv`, `analyze_local_window_gp`; `run_local_window_pilot.py`;
+  `test_local_window_gp.py`. Facts from grep of callers + AEResults outputs: only caller is the pilot script + tests; 2 real runs (551 and 614 boxes);
+  not in config/CLI/runner; never compared to Gibbs. Docstring-only edits; pilot tests 8 passed (9.65 s). UNCOMMITTED (not asked).
+- Throwaway script (scratchpad `pull_2015_adjusted.py`, cache `cache_2015/`, log `run_2015.log`): ERDDAP Ifremer, 12 monthly requests, ~40 s total, $0.
+  Results (2015, californiav3): 715,942 rows (est. was ~640k), 2,291 profiles, 55 floats (matches the 55 floats in the 2015 OHC parquet).
+  Per profile: D 88.7%, A 10.9%, R 0.4%. Adjusted present on ~97% of rows (R-mode profiles have none). temp_adjusted == temp exactly (max diff 0);
+  psal adjustment median 0.00015, p99 0.072, max 0.112 PSU; pres adjustment median 0.13, max 1.5 dbar.
+  QC (adjusted, rows): psal 94.8% flag 1, 1.1% flag 2, 1.4% flag 3, 0.8% flag 4, 0.8% flag 9. Profiles usable: strict (all==1) 1,977/2,291 (86%),
+  lenient (1 or 2) 2,170/2,291 (95%).
+  Physics on lenient set (2,170 profiles): median 71 levels; 98.4% reach >=400 dbar, 82.6% reach >=1000 dbar; 99.4% start <=15 dbar. sigma0 22.30-27.71.
+  N2 max median 5.65e-4, p99 2.24e-3 1/s^2. **15% of profiles have >5% unstable levels (N2 < -1e-8): NOT yet investigated** (spikes? low resolution?).
+  Density-threshold (0.03 kg/m3) MLD median by month (dbar): Jan 41, Feb 38, Mar 29, Apr 34, May 26, Jun 17.5, Jul 12.8, Aug 18, Sep 23, Oct 31.5, Nov 50.5, Dec 62.
+  Seasonal cycle is physically sensible (deep winter, shallow summer). Not yet compared to the three layers (todo step 3).
+
+## 2026-09-20 (session pause, turn 18) — next-session plan recorded
+
+- User paused. Next session, in order: (1) published MLD climatology comparison (user or Claude looks; de Boyer Montegut 2004 was recommended to the user;
+  reminded of Holte & Talley 2009 / Holte et al. 2017, the Argo-based alternative, described from memory and unverified); (2) fit tanh to sigma0 and compare z_p with
+  max-N2 depth and MLD definitions; (3) split MLD by region (coastal/offshore, latitude bands, season). Recorded at the top of `AE_claude_todo.md`
+  (also rewrote the stale pilot block: option-4 decision no longer pending, old branch deleted, Zone.Identifier/skills items done) and in the live plan file.
+- Updated `CONTEXT.md` (it still described the deleted branch and option 4) and the project memory note.
+- Uncommitted on `feat/rossby_deform_radius_gp`: pilot docstrings/hints (physics file, run script, tests), CLAUDE.md, lessons #9, logs. Not committed (needs user OK).
+
+## 2026-09-20 (MLD "shockingly shallow" check) — CLAUDE.md/lessons updated; MLD definition sensitivity, 2015
+
+- Applied the agreed wording: project `CLAUDE.md` Style Preferences (mandatory docs + type hints on ALL new/changed code incl. scratch scripts, done-check
+  before reporting), global `~/.claude/CLAUDE.md` line 62 clarified, lesson #9 added to `AE_claude_lessons.md`.
+- New throwaway `mld_sensitivity_2015.py` (docs + hints; copy in `AEResults/aeplots/rossby_profiles_2015/`), figures `mld_sensitivity_1_summary.png`,
+  `mld_sensitivity_2_profiles.png`. Monthly median MLD (dbar), 2,170 profiles: A dens 0.03/ref=shallowest: Jan 41, Jul 13, Dec 62 (overall 29.7);
+  B dens 0.03/ref 10 dbar: overall 31.2; C dens 0.125/ref 10: Jan 58, Jul 22, Dec 71 (overall 42.5); T temp 0.2 C: overall 35.3; Z depth of max N2
+  (pycnocline): Jan-May 76-80, Jul 28, Dec 80 (overall 58.2).
+- Findings: (1) on six random profiles A/B/T sit at the visible base of the mixed layer where there is a sharp base (Dec 44N 69 dbar, Feb 41N 61, Nov 30.6N 56);
+  the method is not broken. (2) Where the profile has a weak near-surface gradient on top of a quasi-mixed layer the answer depends on the criterion
+  (Aug 38N: 11-13 vs 31-32 dbar; Apr 33.8N: 6/14/17/29 dbar). (3) 12% of profiles have A < 10 dbar overall, 34% in July. (4) Vertical spacing above 50 dbar is
+  2-5 dbar (median 4.8), fine enough to resolve 10 dbar. (5) The pycnocline (max N2) is deeper than the MLD in every month; seasonal switch from ~78 dbar (winter-spring)
+  to ~28 dbar (July). NOT verified: any comparison with a published MLD climatology; 2015 was the Blob year and 67% of profiles are at 30-36N.
+
+## 2026-09-20 (correction) — docstrings, comments and type hints were missing; fixed
+
+- User called out (twice, angrily) that `rossby_2015_plots.py` had thin docstrings/comments and that NO type hints existed anywhere in recent code. Correct:
+  project CLAUDE.md requires verbose header comments on every function and inline step-by-step comments for any code written or modified; the user also
+  wants type hints on such code. I had skipped both on the new scripts.
+- Rewrote `rossby_2015_plots.py` and `pull_2015_adjusted.py` with module docstrings (why, status/usage, method, caveats), full function docstrings and inline
+  comments, and type hints on every function. Behaviour unchanged: reran both, same 2,291 profiles / 2,170 QC-passing, MLD-by-month table identical.
+- Pilot code (uncommitted): type hints added to `_local_kernel_bounds`, `_build_local_kernel`, `fit_shared_local_gp`, `local_box_cv`, `analyze_local_window_gp`
+  (`years`, `depth_range`), `run_local_window_pilot.py` (full docstring + hints + config comment), and all of `test_local_window_gp.py`; extra inline comments
+  in `analyze_local_window_gp` (grids, window starts, standardisation, design-matrix columns, skip rules, RMSRE/std_z meaning). `get_type_hints` resolves on all
+  7 pilot functions; pilot tests 8 passed (8.5 s).
+
+## 2026-09-20 (later still) — 2015 profile plots: distributions, N2 depth-slice maps, MLD seasonal cycle
+
+- Script `rossby_2015_plots.py` (throwaway; copy + `pull_2015_adjusted.py` saved next to the figures). Figures in
+  `AEResults/aeplots/rossby_profiles_2015/` (gitignored): `dist_1_profile_level.png`, `dist_2_measurement_level.png`, `dist_3_n2_by_depth.png`,
+  `map_N2_050_500.png`, `map_N2_550_1000.png`, `mld_seasonal_2015.png`. Lenient QC, adjusted values, 2,170 profiles, 683,856 N2 samples.
+- Findings: (1) profile types are mixed: levels/profile trimodal (~50-70, ~480, ~1000), deepest pressure clusters ~1000-1200 and ~2000 dbar; measurement-level
+  histograms are ROW-weighted so high-res profiles dominate them. (2) sampling is clustered: most profiles at 30-34.5N; longitude has two clusters
+  (-135..-127 and -123..-117); 35-42N sparse. (3) N2<0 samples: 8.6% in the 50 m slice, 0.1-1.2% at other depths; a handful of profiles have 40-80%
+  inverted levels and still passed QC (not yet identified). (4) N2 depth-slice n drops at 750/900/1000 m (~1,150 vs ~2,050 profiles) because coarse
+  vertical sampling leaves no N2 midpoint in a +-25 dbar window. (5) MLD (0.03 kg/m3) cycle: winter deep (Dec 62 dbar), summer shallow (Jul 13); the same
+  shape holds in all three latitude bands (monthly bins). First 10-day-bin plot showed a dip near day 95 whose profile count was NOT checked.
+- Not done: threshold sensitivity (0.03 vs 0.125 kg/m3), temperature-threshold MLD, per-float outlier check, seasonal split of the N2 maps.
+
 ## 2026-09-20 — Direction change: Rossby-radius kernel; option 4 scrapped; CV hard ruling; todo cleaned
 
 - User scrapped option 4 (cross-shore sliding window) and asked for an R_d = c1/f prior in place of the distance-to-coast Gibbs lengthscale.

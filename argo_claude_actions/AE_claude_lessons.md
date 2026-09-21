@@ -67,6 +67,18 @@ Each entry follows this structure:
   plan; specs describe intent, code is truth. Log to `AE_claude_recentactions.md` (and todo) after EACH step, not at the end.
 - **Why**: specs are stale; per-step logs are the only handoff that survives `/clear` or a crash.
 
+### 9. Shipped code with thin docstrings and NO type hints; treated scratch scripts as exempt
+
+- **Mistake** (2026-09-20): wrote `rossby_2015_plots.py` and `pull_2015_adjusted.py` with minimal comments and no type hints, and left the
+  pilot code (`_build_local_kernel`, `fit_shared_local_gp`, `local_box_cv`, `run_local_window_pilot.py`, the pilot tests) without hints or
+  usage/status notes. The comment rule ("verbose comments for any code you write or modify") already existed; I read it as not applying to
+  quick exploration scripts, and no file required type hints at all. User had to complain twice.
+- **Rule**: docs + type hints are mandatory on ALL code I write or modify, scratch scripts and tests included: module docstring (why, STATUS/USAGE,
+  method, caveats), a header docstring on every function (what, why, inputs with units, output), inline comments on non-obvious steps, and type
+  hints on every signature. Before saying any code is done, check every function for a docstring and every signature for hints.
+- **Why**: exploratory code is exactly the code a human reads cold later and cannot tell how much it was used or trusted. The done-check
+  has to be an explicit step, because the existing rule alone did not stop me.
+
 ---
 
 _Update this file immediately after any user correction._

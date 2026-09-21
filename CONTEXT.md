@@ -1,17 +1,15 @@
-# Session Context (2026-09-19, paused for fresh session)
+# Session Context (2026-09-20, paused after turn 18)
 
 ## Current Task
-Spatial moving-window GP pilot on branch `feat/spatial-window-gp` (9 commits ahead of main, NOT pushed, no PR yet).
-Built + tested: `select_box_window`, `fit_shared_local_gp`, `local_box_cv`, `analyze_local_window_gp`, `run_local_window_pilot.py`.
+Rossby-radius (R_d = c1/f) kernel to replace the Gibbs distance-to-coast lengthscale. Branch `feat/rossby_deform_radius_gp` (old pilot branch deleted,
+its 11 commits are here). Live plan: `.claude/plans/rossby-radius-kernel-plan.md`. Brainstorm/spec stage, NO repo code approved yet.
 
 ## Key Decisions
-- Kuusela & Stein style, Gaussian noise, years 2010-2020 pooled as replicates, Source d150_400, no RG mean.
-- Square boxes lose 83-88% of coastal boxes (only 12-17% usable) -> coast-vs-offshore reading NOT established.
-- User rejected coastal strips (fixed regimes). Recommended option 4: cross-shore sliding window, theta(d0), d0 0-800 km step 50,
-  +-75 km cross-shore, +-3 deg along-shore, 90 d. Awaiting user go-ahead, then tests first.
-- MLD monitoring (density + temp threshold, N2, seasonality, time-series practice) TABLED below the pilot in the todo.
-- AWS/Coiled test and 32 LML sweeps deferred.
+- Option 4 and coastal strips scrapped. Data source is Ifremer ERDDAP (not the zarr); use `_adjusted` values + QC; local pulls, no Coiled.
+- HARD RULING: LOFO + k-fold both mandatory for validating the Rossby kernel (existing CV is random binned cells, likely optimistic).
+- All new/changed code needs verbose docstrings, comments AND type hints (CLAUDE.md + lesson #9); done-check before reporting.
 
 ## Next Steps
-- Read top of `argo_claude_actions/AE_claude_todo.md`; confirm option 4; implement tests-first; then S5 (heavy-tail, vs Gibbs), S6.
-- Open small items in todo (`.claude/skills/`, NIPS PDF, WHOI jpg, stale Gibbs comment). Push + PR only when the user asks.
+- (1) Compare 2015 MLD to a published climatology (de Boyer Montegut 2004 or Holte et al. 2017), (2) fit tanh to sigma0, (3) split MLD by region.
+- 2015 results: 2,170 QC profiles; MLD medians 30-43 dbar by definition; pycnocline 28-80 dbar. Figures in `AEResults/aeplots/rossby_profiles_2015/`.
+- Uncommitted: pilot docstrings/hints, CLAUDE.md, lessons, logs. Commit only with user OK.

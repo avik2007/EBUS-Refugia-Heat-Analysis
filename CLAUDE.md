@@ -96,8 +96,12 @@ Key directories:
 - No emojis unless the user uses them.
 - When referencing code, use `file:line_number` format.
 - Prefer editing existing files over creating new ones.
-- Do NOT add docstrings, comments, or type annotations to code that wasn't changed.
-- **Always write verbose comments for any code you write or modify.** Every function must have a header comment explaining what it does, why it exists, what inputs mean physically, and what the output represents. Inline comments should explain non-obvious logic step by step. Code can be brief; comments should be thorough. The goal is that a human reading the code cold can follow every decision.
+- **Documentation and type hints are mandatory on ALL code you write or modify, with no exemptions.** That includes scratch scripts, exploration scripts, throwaway pilots, tests, and helper functions. "It's just a quick script" is never an excuse.
+  - **Module docstring:** why the file exists, its STATUS/USAGE (who calls it, how many real runs, whether it is superseded), method, and caveats.
+  - **Every function:** a header docstring covering what it does, why it exists, what each input means physically (with units), and what the output represents. Add inline comments for every non-obvious step. Code can be brief; comments should be thorough. The goal is that a human reading the code cold can follow every decision.
+  - **Type hints on every signature:** all parameters and the return type.
+- **Before reporting any code as done, check that every function has a docstring and every signature has type hints. If anything is missing, fix it first. Skipping this check is a violation.** (Violated 2026-09-20 on `rossby_2015_plots.py` and the pilot code; see lesson in `AE_claude_lessons.md`.)
+- Do NOT add docstrings, comments, or type annotations to code you did not write or modify.
 
 ---
 

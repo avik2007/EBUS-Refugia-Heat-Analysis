@@ -11,6 +11,10 @@
 5. Kernel integration and validation (discuss the kernel design closer to this step).
 Merged into this plan: the former tabled "MLD, N2 and seasonality" item (`.claude/plans/mld-n2-seasonality-plan.md`) is now step 1-3 here.
 
+## NEXT SESSION (user, 2026-09-20; full text in `argo_claude_actions/AE_claude_todo.md`)
+1. Compare 2015 MLD with a published climatology (de Boyer Montegut 2004; Holte & Talley 2009 / Holte et al. 2017 Argo-based, both from memory, unverified). 2. Fit tanh to sigma0; compare z_p with max-N2 depth and MLD definitions.
+3. Split MLD by region (coastal/offshore, latitude bands, season). Findings so far (2015, adjusted, lenient QC): 2,170 profiles; MLD medians 30-43 dbar by definition; pycnocline 76-80 dbar winter-spring, 28 in July.
+
 ## HARD RULING on validation (user, 2026-09-20 -- not negotiable, even if results look worse)
 - LOFO (leave-one-float-out) AND k-fold are BOTH mandatory validation for the Rossby kernel, and LOFO must run as an active part of testing, regularly.
 - Ideal: do LOFO + k-fold on RAW temperature readings (closer to ground truth than calculated OHC).

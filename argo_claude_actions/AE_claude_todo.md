@@ -12,20 +12,31 @@ Goal: replace the unstable distance-to-coast Gibbs lengthscale with R_d = c1/f f
 temperature readings; fallback = pick a few regions where OHC is computed and refit on them. Existing CV (random 90/10 `train_test_split`,
 `argoebus_gp_physics.py:1559`; random `KFold`, `:2416`) holds out random binned OHC cells, not floats -> published RMSRE/Std-Z are likely optimistic.
 Test the Rossby kernel against PLAIN GPR with `compare_kernels.py` (DM + HLN, already implemented and tracked).
-**Needs approval before any S3/Coiled profile pull (cost).** Open question to user: is the old branch `feat/spatial-window-gp` (11 commits, unpushed) OK to delete? Kept for now.
+## NEXT SESSION, in this order (user directive 2026-09-20, session paused after turn 18)
+1. **Published MLD climatology to compare against** (user will look, or Claude looks; nothing downloaded yet). Candidates, described from memory and UNVERIFIED until looked up:
+   de Boyer Montegut et al. 2004 (JGR): 2x2 deg monthly climatology from ~5M profiles of all instrument types (1941-2002); 0.03 kg/m3 density and 0.2 C temperature criteria, 10 m reference;
+   hosted by IFREMER (user was recommended this one). Holte & Talley 2009 (JAOT) / Holte et al. 2017 (GRL): Argo-only monthly MLD climatology + profile database (Scripps) using a hybrid
+   algorithm (threshold + gradient + curve-fit); same instrument as ours and may cover 2015, so it may be the closer comparison. Compare per month and latitude band against our A/B/C/T medians.
+2. **Fit tanh to sigma0** per profile (pasted plan step 1: quality gate >= 4-5 points within ~2 delta of z_p, threshold-crossing fallback, store fit covariance). Compare fitted z_p with the
+   max-N2 depth Z and with MLD definitions A/B/C/T. Density is derived, not stored: `sigma0 = gsw.sigma0(SA, CT)` from `_adjusted` T/S/P (the old parquets hold no density).
+3. **Split MLD by region**: coastal vs offshore (dist_to_coast), latitude bands, and season, to see whether the pooled median (67% of 2015 profiles at 30-36N) misleads.
+Then: compare MLD/stratification to the 3 layers (steps 3 above), c1 (step 4), kernel + LOFO/k-fold validation (step 5). Design spec + user approval needed before any repo code.
+**Findings so far (2015, adjusted, lenient QC, local, $0; details in recentactions):** 2,170 profiles; MLD medians 30-43 dbar depending on definition (winter 41-71, July 13-22);
+pycnocline (max N2) 76-80 dbar winter-spring, 28 in July, always below the MLD; both stay above 150 m so the Source layer sits under both.
+**Open from the data audit:** (a) 15% of profiles have >5% density-inversion levels and a few have 40-80% and passed QC: find which floats (b) decide QC filter (lenient 1|2 keeps 95% of profiles,
+strict 1 keeps 86%) (c) real-time (R) fallback for live use (adjusted absent on R; 0.4% of 2015, most of recent months) (d) N2 depth-slice n drops at 750/900/1000 m (coarse vertical sampling).
+**Housekeeping open:** UNCOMMITTED on the Rossby branch: pilot docstrings/type hints (physics file, run script, tests), CLAUDE.md, lessons #9, logs. Commit needs user OK. Exploration scripts
+(`pull_2015_adjusted.py`, `rossby_2015_plots.py`, `mld_sensitivity_2015.py`) live in the scratchpad (ephemeral); copies are in `AEResults/aeplots/rossby_profiles_2015/` (gitignored, local only).
+**Needs approval before any S3/Coiled profile pull (cost).** Old branch `feat/spatial-window-gp` was deleted 2026-09-20 with user OK (tip was an ancestor of the Rossby branch).
 
 ---
-## 2026-09-19 — [SUPERSEDED 2026-09-20, keep for reference] Spatial moving-window GP pilot (branch `feat/spatial-window-gp`, plan approved)
-**Option 4 (cross-shore sliding window) SCRAPPED by user 2026-09-20. Pilot square-box results (551/614 boxes) stay useful: test whether their fitted theta tracks R_d.**
-
-**Plan:** `.claude/plans/we-need-to-look-mutable-rabbit.md`. Source d150_400, 11 years pooled as replicates,
-boxes +-1.5 deg/90 d and +-2.0 deg/45 d, Matern-0.5 space+time + WhiteKernel, Gaussian noise, per-box mean (no RG mean).
-**Done:** S1 branch+logs, S2 tests, S3 (helpers + driver, 104 tests green), S4 (both pilot runs done, 551/614 boxes; 30-41% hit theta_t bound). **DECISION PENDING (user):** coastal coverage only 12-17% of coastal candidate boxes. User rejected strips (fixed regimes). Recommended option 4: cross-shore sliding window (d0 = 0..800 km step 50, +-75 km, along-shore +-3 deg lat, 90 d) giving theta(d0); ~60-100 fittable windows per d0 beyond 50 km. Confirm, then implement (tests first) BEFORE S5. **Next:** S5 compare vs Gibbs +
-kurtosis check, S6 coast-vs-offshore length-scale read, S7 PR. Log to recentactions after EACH step.
-**Deferred by user:** AWS/Coiled optimizer test; 32 remaining LML sweeps. **Open small items:** commit or ignore
-`.claude/skills/`; NIPS PDF + WHOI jpg (third-party, public repo); `origin/feat/github-pages-portfolio` delete?;
-fix stale comment in `GibbsKernel` header (says Matern-0.5-like, formula is squared-exponential); 3 tracked
-`Zone.Identifier` files in `References/`.
+## 2026-09-19 — [SUPERSEDED 2026-09-20, reference only] Spatial moving-window GP pilot (its branch `feat/spatial-window-gp` is DELETED; all 11 commits live on the Rossby branch)
+**Option 4 (cross-shore sliding window) and coastal strips SCRAPPED by user 2026-09-20.** Pilot square-box results (551 boxes h1.5/90d, 614 boxes h2.0/45d; Source layer,
+2010-2020) stay useful as a reference: once an R_d field exists, test whether their fitted `theta_lat_km`/`theta_lon_km` track R_d (and beat a latitude-only trend).
+Code + tests + docstrings (STATUS blocks) are on the branch: `argoebus_gp_physics.py` pilot section, `run_local_window_pilot.py`, `test_local_window_gp.py` (8 tests pass).
+Plan `.claude/plans/we-need-to-look-mutable-rabbit.md` (S5 vs Gibbs, S6 physical read, S7 PR are NOT done and NOT planned).
+**Deferred by user:** AWS/Coiled optimizer test; 32 remaining LML sweeps. **Small items still open:** fix stale comment in `GibbsKernel` header (says
+Matern-0.5-like, formula is squared-exponential); delete `origin/feat/github-pages-portfolio`? (asks user).
 
 ---
 ## 2026-09-19 — [MERGED 2026-09-20 into the Rossby-radius item above: steps 1-3] MLD, N2 and their seasonality from Argo T/S/P  (NOT STARTED)
