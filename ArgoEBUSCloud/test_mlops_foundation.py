@@ -1755,3 +1755,345 @@ def test_analyze_rolling_correlations_records_lml():
     )
     assert 'lml' in results_df.columns
     assert np.isfinite(results_df['lml']).all()
+
+
+# ---------------------------------------------------------------------------
+# profile_pull config kind (2026-10-07 plan .claude/plans/okay-i-agee-with-merry-wall.md):
+# profile-level Argo T/S/P pull from Ifremer ERDDAP, local cache, no S3/Coiled.
+# ---------------------------------------------------------------------------
+
+from pathlib import Path
+from typing import Any
+
+from ebus_core.config_schema import ProfilePullConfig
+
+
+def _valid_profile_pull_kwargs() -> dict:
+    """Minimal valid kwargs for ProfilePullConfig: californiav3, calendar 2015."""
+    return dict(
+        schema_version=1,
+        config_kind="profile_pull",
+        region="californiav3",
+        date_start=dt.date(2015, 1, 1),
+        date_end=dt.date(2015, 12, 31),
+    )
+
+
+def test_profile_pull_config_valid_minimal() -> None:
+    """Minimal profile_pull config validates and carries the documented defaults."""
+    cfg = ProfilePullConfig(**_valid_profile_pull_kwargs())
+    assert cfg.region == "californiav3"
+    assert cfg.variables == ["pres", "temp", "psal"]  # default
+    assert cfg.use_adjusted is True  # default
+    assert cfg.qc.argo_qc_flags_accepted == [1, 2]  # default lenient
+    assert cfg.chunk == "month"
+
+
+def test_profile_pull_config_unknown_key_rejected() -> None:
+    """extra='forbid': a grid-step field from another config kind is rejected."""
+    with pytest.raises(ValidationError):
+        ProfilePullConfig(**_valid_profile_pull_kwargs(), lat_step=0.5)
+
+
+def test_profile_pull_config_unknown_region_rejected() -> None:
+    """A region missing from get_ebus_registry() is rejected and named in the error."""
+    kw = _valid_profile_pull_kwargs()
+    kw["region"] = "atlantis"
+    with pytest.raises(ValidationError) as excinfo:
+        ProfilePullConfig(**kw)
+    assert "atlantis" in str(excinfo.value)
+
+
+def test_profile_pull_config_bad_dates_rejected() -> None:
+    """date_start after date_end is rejected."""
+    kw = _valid_profile_pull_kwargs()
+    kw["date_start"], kw["date_end"] = dt.date(2015, 12, 31), dt.date(2015, 1, 1)
+    with pytest.raises(ValidationError):
+        ProfilePullConfig(**kw)
+
+
+def test_profile_pull_config_bad_variable_rejected() -> None:
+    """A variable outside pres/temp/psal is rejected and named in the error."""
+    kw = _valid_profile_pull_kwargs()
+    kw["variables"] = ["pres", "oxygen"]
+    with pytest.raises(ValidationError) as excinfo:
+        ProfilePullConfig(**kw)
+    assert "oxygen" in str(excinfo.value)
+
+
+def test_load_config_dispatches_profile_pull(tmp_path: Path) -> None:
+    """load_config returns a ProfilePullConfig for config_kind: profile_pull."""
+    p = tmp_path / "pull.yaml"
+    p.write_text(textwrap.dedent("""\
+        schema_version: 1
+        config_kind: profile_pull
+        region: californiav3
+        date_start: "2015-01-01"
+        date_end:   "2015-12-31"
+    """))
+    cfg = load_config(p)
+    assert isinstance(cfg, ProfilePullConfig)
+
+
+def test_load_config_unknown_kind_error_names_all_three_kinds(tmp_path: Path) -> None:
+    """The unknown-kind error lists analysis, ingestion and profile_pull."""
+    p = tmp_path / "bad.yaml"
+    p.write_text("schema_version: 1\nconfig_kind: banana\nregion: californiav3\n")
+    with pytest.raises(ValueError) as excinfo:
+        load_config(p)
+    msg = str(excinfo.value)
+    assert "analysis" in msg and "ingestion" in msg and "profile_pull" in msg
+
+
+def test_profile_pull_hash_ignores_description_but_not_fields() -> None:
+    """Config hash ignores description but changes with a real field."""
+    a = ProfilePullConfig(**_valid_profile_pull_kwargs(), description="one")
+    b = ProfilePullConfig(**_valid_profile_pull_kwargs(), description="two")
+    c = ProfilePullConfig(**{**_valid_profile_pull_kwargs(), "use_adjusted": False})
+    assert config_hash(a) == config_hash(b)
+    assert config_hash(a) != config_hash(c)
+
+
+def test_derive_run_id_for_profile_pull() -> None:
+    """run_id is {region}_{start}_{end}_profiles (no grid steps or depth layer)."""
+    cfg = ProfilePullConfig(**_valid_profile_pull_kwargs())
+    assert derive_run_id(cfg) == "californiav3_20150101_20151231_profiles"
+
+
+def test_build_manifest_profile_pull_config() -> None:
+    """build_manifest labels a profile pull 'profile_pull' with source 'erddap'."""
+    """build_manifest must label a profile pull 'profile_pull', not 'analysis'."""
+    cfg = ProfilePullConfig(**_valid_profile_pull_kwargs())
+    m = build_manifest(
+        cfg,
+        outputs={"aelogs_dir": "/tmp/x"},
+        inputs_extra={"erddap_dataset_id": "ArgoFloats"},
+        duration_sec=2.0,
+        conda_list_dest=None,
+    )
+    assert m["kind"] == "profile_pull"
+    assert m["inputs"]["source"] == "erddap"
+    assert m["inputs"]["erddap_dataset_id"] == "ArgoFloats"
+
+
+from ebus_core.profile_pull import (
+    build_erddap_url,
+    fetch_month,
+    month_ranges,
+    pull_profiles,
+    request_columns,
+)
+
+
+def test_request_columns_adjusted_matches_old_pull_script() -> None:
+    """use_adjusted=True requests exactly the 16 columns of the 2015 exploration pull."""
+    """use_adjusted=True must request exactly the 16 columns the 2015 exploration pull used."""
+    assert request_columns(["pres", "temp", "psal"], use_adjusted=True) == [
+        "platform_number", "cycle_number", "direction", "data_mode", "time", "latitude", "longitude",
+        "pres", "pres_adjusted", "pres_adjusted_qc",
+        "temp", "temp_adjusted", "temp_adjusted_qc",
+        "psal", "psal_adjusted", "psal_adjusted_qc",
+    ]
+
+
+def test_request_columns_raw_only_has_no_adjusted_columns() -> None:
+    """use_adjusted=False requests raw columns only and respects the variable subset."""
+    cols = request_columns(["pres", "temp"], use_adjusted=False)
+    assert "pres" in cols and "temp" in cols and "psal" not in cols
+    assert not any("adjusted" in c for c in cols)
+
+
+def test_profile_pull_erddap_url_host_and_encoding() -> None:
+    """URL uses erddap.ifremer.fr and pre-encoded %3E/%3C, never bare > or <."""
+    """Same hard rules as the ingestion URL: erddap.ifremer.fr host, %3E/%3C pre-encoded, no bare > or <."""
+    url = build_erddap_url(
+        ["platform_number", "pres_adjusted"], (30.0, 48.0), (-135.0, -115.0),
+        "2015-01-01T00:00:00Z", "2015-01-31T23:59:59Z",
+    )
+    assert url.startswith("https://erddap.ifremer.fr/erddap/tabledap/ArgoFloats.csv?platform_number,pres_adjusted")
+    assert ">" not in url and "<" not in url and "&gt;" not in url and "&lt;" not in url
+    assert "latitude%3E=30.0" in url and "latitude%3C=48.0" in url
+    assert "longitude%3E=-135.0" in url and "longitude%3C=-115.0" in url
+    assert "time%3E=2015-01-01T00:00:00Z" in url and "time%3C=2015-01-31T23:59:59Z" in url
+
+
+def test_month_ranges_full_year_nonleap() -> None:
+    """A full non-leap year gives 12 windows ending one second before each next month."""
+    r = month_ranges(dt.date(2015, 1, 1), dt.date(2015, 12, 31))
+    assert len(r) == 12
+    assert r[0] == ("2015-01-01T00:00:00Z", "2015-01-31T23:59:59Z")
+    assert r[1] == ("2015-02-01T00:00:00Z", "2015-02-28T23:59:59Z")
+    assert r[-1] == ("2015-12-01T00:00:00Z", "2015-12-31T23:59:59Z")
+
+
+def test_month_ranges_leap_february() -> None:
+    """February of a leap year ends on the 29th."""
+    r = month_ranges(dt.date(2016, 2, 1), dt.date(2016, 2, 29))
+    assert r == [("2016-02-01T00:00:00Z", "2016-02-29T23:59:59Z")]
+
+
+def test_month_ranges_partial_months_are_clipped_to_requested_dates() -> None:
+    """First and last windows are clipped to the requested start and end dates."""
+    r = month_ranges(dt.date(2015, 1, 15), dt.date(2015, 3, 10))
+    assert r[0][0] == "2015-01-15T00:00:00Z"
+    assert r[-1][1] == "2015-03-10T23:59:59Z"
+    assert len(r) == 3
+
+
+_FAKE_ERDDAP_CSV = (
+    "platform_number,cycle_number,direction,data_mode,time,latitude,longitude,pres_adjusted,pres_adjusted_qc\n"
+    ",,,,UTC,degrees_north,degrees_east,decibar,\n"
+    "4900001,1,A,D,2015-01-05T00:00:00Z,35.0,-125.0,5.0,1\n"
+    "4900001,1,A,D,2015-01-05T00:00:00Z,35.0,-125.0,10.0,1\n"
+    "4900002,3,A,A,2015-01-06T00:00:00Z,36.0,-126.0,5.0,2\n"
+)
+
+
+class _FakeResponse:
+    """Stand-in for requests.Response with only what profile_pull uses."""
+
+    def __init__(self, text: str) -> None:
+        """Store the CSV text as bytes, like requests.Response.content."""
+        self.content = text.encode()
+
+    def raise_for_status(self) -> None:
+        """Pretend the HTTP status was 200."""
+        return None
+
+
+def test_fetch_month_caches_and_skips_second_request(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A second fetch of the same month is served from the cache with no network call."""
+    calls = []
+
+    def fake_get(url: str, timeout: int) -> _FakeResponse:
+        """Fake requests.get: record the URL and return the canned ERDDAP CSV."""
+        calls.append(url)
+        return _FakeResponse(_FAKE_ERDDAP_CSV)
+
+    monkeypatch.setattr("ebus_core.profile_pull.requests.get", fake_get)
+    p1 = fetch_month("http://x", "2015-01-01T00:00:00Z", tmp_path)
+    p2 = fetch_month("http://x", "2015-01-01T00:00:00Z", tmp_path)
+    assert p1 == p2 == tmp_path / "2015-01.csv"
+    assert p1.read_text() == _FAKE_ERDDAP_CSV
+    assert len(calls) == 1  # second call served from cache
+
+
+def test_fetch_month_retries_then_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Three failed requests raise RuntimeError and leave no partial cache file."""
+    calls = []
+
+    def failing_get(url: str, timeout: int) -> _FakeResponse:
+        """Fake requests.get that always fails like a network outage."""
+        calls.append(url)
+        raise OSError("network down")
+
+    monkeypatch.setattr("ebus_core.profile_pull.requests.get", failing_get)
+    monkeypatch.setattr("ebus_core.profile_pull.time.sleep", lambda s: None)
+    with pytest.raises(RuntimeError):
+        fetch_month("http://x", "2015-01-01T00:00:00Z", tmp_path)
+    assert len(calls) == 3
+    assert not (tmp_path / "2015-01.csv").exists()  # no partial file left behind
+
+
+def test_pull_profiles_writes_parquet_and_counts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """pull_profiles writes profiles.parquet, keeps ids/flags as text and returns correct counts."""
+    monkeypatch.setattr(
+        "ebus_core.profile_pull.requests.get", lambda url, timeout: _FakeResponse(_FAKE_ERDDAP_CSV)
+    )
+    import pandas as pd
+
+    out = pull_profiles(
+        lat=(30.0, 48.0), lon=(-135.0, -115.0),
+        date_start=dt.date(2015, 1, 1), date_end=dt.date(2015, 1, 31),
+        columns=["platform_number", "cycle_number", "direction", "data_mode", "time",
+                 "latitude", "longitude", "pres_adjusted", "pres_adjusted_qc"],
+        out_dir=tmp_path,
+    )
+    assert out["n_rows"] == 3
+    assert out["n_profiles"] == 2  # (platform, cycle, direction, time) groups
+    assert out["n_floats"] == 2
+    assert out["profiles_by_data_mode"] == {"D": 1, "A": 1}
+    df = pd.read_parquet(out["parquet_path"])
+    assert len(df) == 3
+    assert df["platform_number"].dtype == object  # ids stay text, not coerced to int
+    assert df["pres_adjusted_qc"].dtype == object  # QC flags stay text
+
+
+from ebus_core.runner import run_profile_pull
+
+
+def test_run_profile_pull_dispatches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """run_profile_pull threads region bounds, dates, columns and out_dir to the seam and records manifest + registry."""
+    cfg = ProfilePullConfig(**_valid_profile_pull_kwargs())
+    captured = {}
+
+    def fake_pull(**kwargs: Any) -> dict:
+        """Fake pull seam: capture the dispatch kwargs and return plausible counts."""
+        captured.update(kwargs)
+        return {"parquet_path": str(tmp_path / "profiles.parquet"), "n_rows": 10,
+                "n_profiles": 2, "n_floats": 1, "profiles_by_data_mode": {"D": 2}}
+
+    monkeypatch.setattr("ebus_core.runner._call_profile_pull", fake_pull)
+    monkeypatch.setattr("ebus_core.runner.PROFILE_PULL_AELOGS_DIR", tmp_path / "aelogs")
+    monkeypatch.setattr("ebus_core.runner.PROFILE_PULL_DATA_DIR", tmp_path / "aedata")
+
+    result = run_profile_pull(cfg, registry_path=tmp_path / "registry.jsonl")
+
+    assert captured["lat"] == (30.0, 48.0) or captured["lat"] == [30.0, 48.0]
+    assert captured["date_start"] == dt.date(2015, 1, 1)
+    assert "pres_adjusted_qc" in captured["columns"]
+    assert captured["out_dir"] == tmp_path / "aedata" / result["run_id"]
+    assert (tmp_path / "aelogs" / result["run_id"] / "manifest.json").exists()
+    line = _json.loads((tmp_path / "registry.jsonl").read_text().strip())
+    assert line["kind"] == "profile_pull"
+    assert line["run_id"] == "californiav3_20150101_20151231_profiles"
+    assert result["verdict"] == "fresh"
+
+
+def test_run_profile_pull_collision_and_rerun(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Identical config reruns; a changed config under the same run_id raises ManifestCollisionError."""
+    monkeypatch.setattr(
+        "ebus_core.runner._call_profile_pull",
+        lambda **kw: {"parquet_path": "x", "n_rows": 1, "n_profiles": 1, "n_floats": 1,
+                      "profiles_by_data_mode": {}},
+    )
+    monkeypatch.setattr("ebus_core.runner.PROFILE_PULL_AELOGS_DIR", tmp_path / "aelogs")
+    monkeypatch.setattr("ebus_core.runner.PROFILE_PULL_DATA_DIR", tmp_path / "aedata")
+    reg = tmp_path / "registry.jsonl"
+
+    cfg = ProfilePullConfig(**_valid_profile_pull_kwargs())
+    assert run_profile_pull(cfg, registry_path=reg)["verdict"] == "fresh"
+    assert run_profile_pull(cfg, registry_path=reg)["verdict"] == "rerun"  # identical hash
+
+    changed = ProfilePullConfig(**{**_valid_profile_pull_kwargs(), "use_adjusted": False})
+    with pytest.raises(ManifestCollisionError):  # same run_id, different hash
+        run_profile_pull(changed, registry_path=reg)
+
+
+def test_cli_validate_profile_pull_prints_run_id(tmp_path: Path) -> None:
+    """`aebus validate` on a profile_pull config exits 0 and prints kind and run_id."""
+    cfg_path = tmp_path / "pull.yaml"
+    cfg_path.write_text(textwrap.dedent("""\
+        schema_version: 1
+        config_kind: profile_pull
+        region: californiav3
+        date_start: "2015-01-01"
+        date_end:   "2015-12-31"
+    """))
+    proc = _subprocess.run(
+        ["python", "ArgoEBUSCloud/aebus_cli.py", "validate", str(cfg_path)],
+        capture_output=True, text=True, check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "californiav3_20150101_20151231_profiles" in proc.stdout
+    assert "profile_pull" in proc.stdout
+
+
+def test_cli_list_accepts_profile_pull_kind(tmp_path: Path) -> None:
+    """`aebus list --kind profile_pull` is an accepted choice and exits 0 on an empty registry."""
+    proc = _subprocess.run(
+        ["python", "ArgoEBUSCloud/aebus_cli.py", "list", "--kind", "profile_pull",
+         "--registry", str(tmp_path / "none.jsonl")],
+        capture_output=True, text=True, check=False,
+    )
+    assert proc.returncode == 0, proc.stderr

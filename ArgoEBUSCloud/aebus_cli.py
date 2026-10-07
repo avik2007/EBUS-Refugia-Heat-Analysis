@@ -5,6 +5,7 @@ Subcommands:
   validate  Parse + schema-check a config and print its derived run_id.
   ingest    Run an ingestion config end-to-end (writes parquet + manifest).
   analyze   Run an analysis config end-to-end (writes audit + manifest).
+  pull      Run a profile_pull config (profile-level ERDDAP pull, local cache + manifest).
   list      Tabulate runs from AEResults/run_registry.jsonl.
   show      Print a run's manifest.json.
 
@@ -24,7 +25,7 @@ sys.path.insert(0, str(_HERE))
 
 from ebus_core.config_schema import load_config  # noqa: E402
 from ebus_core.manifest import ManifestCollisionError  # noqa: E402
-from ebus_core.runner import derive_run_id, run_analysis, run_ingestion  # noqa: E402
+from ebus_core.runner import derive_run_id, run_analysis, run_ingestion, run_profile_pull  # noqa: E402
 
 
 DEFAULT_REGISTRY = Path("AEResults/run_registry.jsonl")
@@ -42,6 +43,8 @@ def cmd_validate(args: argparse.Namespace) -> int:
     print(f"run_id:      {rid}")
     if cfg.config_kind == "analysis":
         print(f"manifest:    AEResults/aelogs/{rid}/manifest.json")
+    elif cfg.config_kind == "profile_pull":
+        print(f"manifest:    AEResults/aelogs/profile_pull/{rid}/manifest.json")
     else:
         print(f"manifest:    AEResults/aelogs/ingestion/{rid}/manifest.json")
     return 0
@@ -123,6 +126,29 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_pull(args: argparse.Namespace) -> int:
+    """Load a profile_pull config and execute the profile-level ERDDAP pull."""
+    try:
+        cfg = load_config(args.config)
+    except (ValidationError, ValueError) as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
+    if cfg.config_kind != "profile_pull":
+        print(f"ERROR: expected profile_pull config, got {cfg.config_kind}", file=sys.stderr)
+        return 2
+    try:
+        result = run_profile_pull(
+            cfg,
+            registry_path=args.registry,
+            force_overwrite=args.force_overwrite,
+        )
+    except ManifestCollisionError as e:
+        print(f"COLLISION: {e}", file=sys.stderr)
+        return 3
+    print(json.dumps(result, indent=2))
+    return 0
+
+
 def cmd_show(args: argparse.Namespace) -> int:
     """Look up a run_id in the registry and print its manifest.json."""
     if not args.registry.exists():
@@ -166,10 +192,16 @@ def main(argv: list[str] | None = None) -> int:
     p_ing.add_argument("--force-overwrite", action="store_true")
     p_ing.set_defaults(func=cmd_ingest)
 
+    p_pul = sub.add_parser("pull", help="run a profile_pull config end-to-end")
+    p_pul.add_argument("config", type=Path)
+    p_pul.add_argument("--registry", type=Path, default=DEFAULT_REGISTRY)
+    p_pul.add_argument("--force-overwrite", action="store_true")
+    p_pul.set_defaults(func=cmd_pull)
+
     p_list = sub.add_parser("list", help="list runs from the registry")
     p_list.add_argument("--registry", type=Path, default=DEFAULT_REGISTRY)
     p_list.add_argument("--region", default=None)
-    p_list.add_argument("--kind", default=None, choices=["analysis", "ingestion"])
+    p_list.add_argument("--kind", default=None, choices=["analysis", "ingestion", "profile_pull"])
     p_list.set_defaults(func=cmd_list)
 
     p_show = sub.add_parser("show", help="print the manifest.json for a run_id")
