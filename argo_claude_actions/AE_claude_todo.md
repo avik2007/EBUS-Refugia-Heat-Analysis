@@ -1,4 +1,22 @@
-## 2026-09-20 — [TOP, ACTIVE DIRECTION] Rossby-radius (R_d) kernel  (branch `feat/rossby_deform_radius_gp`; brainstorm in progress, NOT approved for code)
+## 2026-10-07 — [TOP] Migrate env management to Docker + uv; remove conda  (NOT STARTED, NOT APPROVED, needs brainstorm + detailed plan)
+
+**Goal (user, 2026-10-07):** convert everything to Docker and uv as much as possible. Remove conda.
+**Scope to inventory first (read-only, no edits):** every `conda run -n ebus-cloud-env` reference (CLAUDE.md, global rules, docs, README, `configs/README.md`, manifest env capture in `ebus_core/manifest.py`, tests, scripts),
+env spec files (`environment*.yml` etc.), Coiled software-env definitions (Coiled workers may need a Docker image or pip/uv-built env instead of conda), cartopy/GEOS/PROJ system deps (the usual reason conda was used; must go in the Dockerfile via apt).
+**Open decisions (ask user, do not pick silently):** (1) uv project layout (`pyproject.toml` + `uv.lock`) vs `requirements.txt`; (2) what runs in Docker (everything, or only CI/Coiled/prod runs with uv locally for dev);
+(3) Coiled: custom Docker image vs `coiled` package-sync; (4) manifest "conda env" capture becomes uv lock hash / image digest; (5) update the "Always use `ebus-cloud-env`" hard-won rule and lessons file once done.
+**Hard stops:** no branch creation, no file/env deletion (including the conda env itself), no implementation until the plan is approved in full. Tie-in: this is the MLOps "C-tier" (Docker) item from the 2026-04-25 spec.
+
+---
+## 2026-10-07 — [IN PROGRESS, plan APPROVED] `profile_pull` config kind + Holte per-profile MLD comparison
+**Plan: `.claude/plans/okay-i-agee-with-merry-wall.md`.** DONE 2026-10-07: A1-A7 and B1 (see recentactions; 119 tests pass, 2015 pull reproduced 715,942 / 2,291 / 55). UNCOMMITTED: all A-part code + docs + config (ask user for commit grouping).
+**REMAINING:** A8 (copy `rossby_2015_plots.py`, `mld_sensitivity_2015.py` into tracked `ArgoEBUSCloud/rossby_exploration/`, repoint at `profiles.parquet`, fix hardcoded `REPO`; mark `pull_2015_adjusted.py` superseded, do NOT delete; user to confirm the dir name),
+B2 `compare_holte_mld.py` (join to Holte on float+cycle, report match rate first), B3 compare MLDs (ours vs `dt_mld`/`da_mld`), B4 climatology comparison = separate approval. Small: collision message says "bump run_suffix" but profile_pull has none (`manifest.py`).
+Stay on branch `feat/rossby_deform_radius_gp`. No S3/Coiled, no deletes, no new branch, no commit/push unless asked. Holte files (433 MB) are in the scratchpad `holte_mld/`; re-download from `mixedlayer.ucsd.edu/data/` if gone.
+Steps done are logged in `AE_claude_recentactions.md`; this entry shrinks as they finish.
+
+---
+## 2026-09-20 — [ACTIVE DIRECTION, was top] Rossby-radius (R_d) kernel  (branch `feat/rossby_deform_radius_gp`; brainstorm in progress, NOT approved for code)
 
 **Live plan (user's pasted sketch kept verbatim + task order + CV ruling): `.claude/plans/rossby-radius-kernel-plan.md`. Keep it current.**
 Goal: replace the unstable distance-to-coast Gibbs lengthscale with R_d = c1/f from per-profile Argo stratification. DuckDB parts deferred.

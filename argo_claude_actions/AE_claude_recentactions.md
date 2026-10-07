@@ -2,6 +2,23 @@
 
 ---
 
+## 2026-10-07 — `profile_pull` config kind (plan `.claude/plans/okay-i-agee-with-merry-wall.md`, approved)
+
+- Context steps: found Holte per-profile + monthly-clim netCDFs (`mixedlayer.ucsd.edu/data/Argo_mixedlayers_{all,monthlyclim}_04142022.nc`, 317 + 115 MB, in scratchpad `holte_mld/`); disk 860 GB free of 1007 GB. Plan approved by user.
+- **A1 DONE (tests first, RED):** appended ~20 tests to `ArgoEBUSCloud/test_mlops_foundation.py` (config schema, load_config dispatch + 3-kind error, hash, run_id, manifest kind, URL builder, month_ranges, fetch_month cache/retry, pull_profiles parquet+counts, run_profile_pull dispatch + collision/rerun, CLI validate/list).
+  Evidence: collection fails `ImportError: cannot import name 'ProfilePullConfig'` (red as intended). Design detail fixed while writing tests: `pull_profiles(lat, lon, date_start, date_end, columns, out_dir)` is kwargs-based (no cfg dependency), `build_erddap_url(columns, ...)` takes explicit columns built by `request_columns(variables, use_adjusted)`; profile key = (platform_number, cycle_number, direction, time) as in the old script.
+- **A2 DONE:** `ebus_core/config_schema.py`: `ProfilePullConfig` (fields region/date_start/date_end/variables/use_adjusted/qc/chunk/legacy_backfill/description; validators region, variables subset of pres/temp/psal, dates may be equal but not reversed) + `load_config` third branch and 3-kind error text + module docstring.
+- **A3 DONE:** new `ebus_core/profile_pull.py`: `request_columns`, `build_erddap_url`, `month_ranges`, `fetch_month` (cache-skip, 3 retries, no partial file), `pull_profiles` (monthly CSV cache -> `profiles.parquet`, counts by PROFILE_KEY). Ported from the old script, not imported. Docstrings + type hints on all.
+- **A4 DONE:** `ebus_core/runner.py`: `derive_run_id` early branch (`{region}_{start}_{end}_profiles`), `build_manifest` kind `profile_pull`, `PROFILE_PULL_AELOGS_DIR`/`PROFILE_PULL_DATA_DIR`, seam `_call_profile_pull`, `run_profile_pull` (force-overwrite clears aelogs + data dir; bounds from region registry).
+  Evidence: `pytest -k "profile_pull or request_columns or month_ranges or fetch_month or pull_profiles"`: 22 passed, 1 failed (`test_cli_list_accepts_profile_pull_kind`, expected until A5).
+- **A5 DONE:** `aebus_cli.py`: `cmd_pull` + `pull` subparser (`--registry`, `--force-overwrite`, exit 2 config / 3 collision), `validate` prints profile_pull manifest path, `list --kind` accepts `profile_pull`, docstring. Evidence: `pytest test_mlops_foundation.py test_thermodynamics.py`: **119 passed** (96 baseline + 23 new), 0 failed.
+- **A6 DONE:** `configs/californiav3/californiav3_20150101_20151231_profiles.yaml`; `aebus validate` prints run_id `californiav3_20150101_20151231_profiles` + manifest path.
+- **B1 DONE (real pull, ERDDAP, local, $0):** `aebus pull` 34 s. **715,942 rows / 2,291 profiles / 55 floats = identical to the 2026-09-20 exploration.** Modes D 2032 / A 250 / R 9 (88.7 / 10.9 / 0.4%, same as before).
+  Outputs: `AEResults/aedata/profile_pull/<run_id>/{2015-01..12.csv, profiles.parquet (9.4 MB)}`, manifest (kind profile_pull, config hash 3c682e7d7b02, git_dirty true, base 83da32a3). Rerun -> verdict `rerun`; changed config (use_adjusted false) -> `COLLISION`, exit 3, no files touched.
+  Wart found: collision message says "bump run_suffix" but `profile_pull` has no `run_suffix` (shared text in `manifest.py`); not fixed, decide later.
+- **A7 DONE:** docs: `configs/README.md` (new `profile_pull` section + `pull` command), `ae_file_structure.txt` (profile_pull.py, `pull` subcommand, ProfilePullConfig). Done-check: AST scan of every new/modified function (scratchpad `doccheck.py`): all have docstrings + type hints (added to 23 tests/helpers, `_call_profile_pull`, 3 validators, `load_config`); only 4 PRE-EXISTING validators (not mine) lack docstrings. Suite after: 119 passed.
+- Noted: the signature-drift test already exists (`test_pipeline_entrypoints_share_first_five_param_contract`), so the todo's "#2 signature-drift still missing" line is stale; fix the todo when that section is next touched.
+
 ## 2026-09-20 (later) — Pilot docstrings; 2015 adjusted-values pull + QC/physics audit (Rossby step 1 sizing, read-only, local)
 
 - Pilot code docstrings now state context + real usage (STATUS blocks): `argoebus_gp_physics.py` section header + `select_box_window`,

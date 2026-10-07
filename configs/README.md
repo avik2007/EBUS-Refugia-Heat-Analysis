@@ -61,6 +61,24 @@ Both config kinds share the same top-level structure. Unknown fields are rejecte
 | `lon_ls_bounds` | null | `[min, max]` bounds on longitude length-scale. `null` = unconstrained. |
 | `noise_vals_audit` | [] | Per-window noise values recorded from a completed run. Informational only. |
 
+### `profile_pull` configs (config_kind: profile_pull)
+
+Profile-level Argo pull from Ifremer ERDDAP: one row per pressure level of every profile in the region box.
+Local only (no S3, no Coiled). Run with `aebus pull <config.yaml>`. Output: `AEResults/aedata/profile_pull/<run_id>/`
+(monthly `YYYY-MM.csv` cache + `profiles.parquet`); manifest under `AEResults/aelogs/profile_pull/<run_id>/`.
+`run_id` = `{region}_{YYYYMMDD}_{YYYYMMDD}_profiles`. Spatial bounds come from the region registry, not the config.
+There is no `run_suffix`: to pull differently for the same region and dates, change the dates or use `--force-overwrite`.
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `schema_version`, `config_kind`, `region`, `date_start`, `date_end`, `legacy_backfill`, `description` | | As in the top-level table. `date_start` may equal `date_end`. |
+| `variables` | `[pres, temp, psal]` | Base ERDDAP variables; non-empty subset of `pres`, `temp`, `psal`. |
+| `use_adjusted` | `true` | Also request `<var>_adjusted` and `<var>_adjusted_qc` (delayed-mode corrected values + Argo QC flags). |
+| `qc.argo_qc_flags_accepted` | `[1, 2]` | Recorded QC policy (lenient). The pull stores ALL flags; analysis code applies the filter. |
+| `chunk` | `month` | Request granularity (one cached CSV per month). Only `month` supported. |
+
+First run: `californiav3/californiav3_20150101_20151231_profiles.yaml` = 715,942 rows / 2,291 profiles / 55 floats.
+
 ---
 
 ## Backfill conventions
@@ -104,6 +122,9 @@ conda run -n ebus-cloud-env python ArgoEBUSCloud/aebus_cli.py validate <config.y
 
 # Dispatch analysis end-to-end
 conda run -n ebus-cloud-env python ArgoEBUSCloud/aebus_cli.py analyze <config.yaml>
+
+# Pull profile-level Argo data (profile_pull config)
+conda run -n ebus-cloud-env python ArgoEBUSCloud/aebus_cli.py pull <config.yaml>
 
 # List registered runs
 conda run -n ebus-cloud-env python ArgoEBUSCloud/aebus_cli.py list --region california

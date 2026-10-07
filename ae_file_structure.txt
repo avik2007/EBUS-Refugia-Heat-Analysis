@@ -55,6 +55,7 @@ ArgoEBUSAnalysis/
    │                                      #   validate — schema-check + print run_id
    │                                      #   analyze  — dispatch AnalysisConfig end-to-end
    │                                      #   ingest   — dispatch IngestionConfig end-to-end
+   │                                      #   pull     — dispatch ProfilePullConfig (profile-level ERDDAP pull)
    │                                      #   list     — tabulate runs from run_registry.jsonl
    │                                      #   show     — print manifest.json for a run_id
    │                                      #   Exit codes: 0=ok, 2=bad config, 3=collision.
@@ -106,7 +107,11 @@ ArgoEBUSAnalysis/
 │       │                                  #   Auto-tunes correlation lengths via K-Fold or
 │       │                                  #   Leave-One-Float-Out cross-validation.
 │       │
+│       ├── profile_pull.py                # Profile-level ERDDAP pull (config kind profile_pull):
+│       │                                  #   monthly CSV cache -> profiles.parquet. Used by runner.
+│       │
 │       ├── config_schema.py               # Pydantic models for pipeline configs (schema_version 1).
+│       │                                  #   Also ProfilePullConfig (config_kind profile_pull).
        │                                  #   AnalysisConfig: region, date range, resolution,
        │                                  #   depth range, GPR hyperparams, run_suffix.
        │                                  #   IngestionConfig: same plus CloudBlock, S3Block,
