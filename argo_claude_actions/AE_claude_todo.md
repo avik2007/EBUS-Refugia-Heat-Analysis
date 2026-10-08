@@ -10,8 +10,9 @@ env spec files (`environment*.yml` etc.), Coiled software-env definitions (Coile
 ---
 ## 2026-10-07 — [IN PROGRESS, plan APPROVED] `profile_pull` config kind + Holte per-profile MLD comparison
 **Plan: `.claude/plans/okay-i-agee-with-merry-wall.md`.** DONE 2026-10-07: A1-A7 and B1 (see recentactions; 119 tests pass, 2015 pull reproduced 715,942 / 2,291 / 55). UNCOMMITTED: all A-part code + docs + config (ask user for commit grouping).
-**REMAINING:** A8 (copy `rossby_2015_plots.py`, `mld_sensitivity_2015.py` into tracked `ArgoEBUSCloud/rossby_exploration/`, repoint at `profiles.parquet`, fix hardcoded `REPO`; mark `pull_2015_adjusted.py` superseded, do NOT delete; user to confirm the dir name),
-B2 `compare_holte_mld.py` (join to Holte on float+cycle, report match rate first), B3 compare MLDs (ours vs `dt_mld`/`da_mld`), B4 climatology comparison = separate approval. Small: collision message says "bump run_suffix" but profile_pull has none (`manifest.py`).
+Also DONE 2026-10-07: B2/B3 Holte per-profile comparison (93.5% match, our B MLD ~1 dbar shallower than Holte dt_mld, agrees with their hybrid da_mld within ~1 dbar) and clean `ebus_core/profile_mld.py` (user chose this over copying scripts). UNCOMMITTED: profile_mld.py, compare_holte_mld.py and both new test files (ask user).
+**REMAINING:** (1) investigate the worst Holte disagreements (floats 5904021, 5904107, 5903601 in `AEResults/aeplots/holte_compare/worst_profiles.csv`; ties to the density-inversion/QC audit); (2) B4 gridded climatology comparison (Holte monthlyclim + de Boyer v2023) = separate approval;
+(3) A8 remainder: the exploration plot scripts (`rossby_2015_plots.py`, `mld_sensitivity_2015.py`) still live in the gitignored dir with their own copies of the MLD logic: repoint to `profile_mld`, move into tracked code, fix hardcoded `REPO`; mark `pull_2015_adjusted.py` superseded, do NOT delete. Small: collision message says "bump run_suffix" but profile_pull has none (`manifest.py`).
 Stay on branch `feat/rossby_deform_radius_gp`. No S3/Coiled, no deletes, no new branch, no commit/push unless asked. Holte files (433 MB) are in the scratchpad `holte_mld/`; re-download from `mixedlayer.ucsd.edu/data/` if gone.
 Steps done are logged in `AE_claude_recentactions.md`; this entry shrinks as they finish.
 
