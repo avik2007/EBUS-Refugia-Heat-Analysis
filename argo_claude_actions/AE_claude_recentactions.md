@@ -29,6 +29,11 @@
   in repo are `ag` (ArgoGPR) and `ahdc` (Collater), and neither reaches a removed name; `ManifestCollisionError` is imported from `manifest` everywhere else.
   Evidence: py_compile OK on 23 files; ebus_core + ArgoGPR import OK; pytest 142 passed. `ArgoHeatContentDataCollater` does not import in
   `ebus-cloud-env` (no `argopy`, same at the tag) but imports OK in the `oceanography` env.
+  Commit 79edac4.
+- **Step 4 DONE (notebook autofix):** `ruff check --fix` on the 5 notebooks: 65 fixed (F401, F541, E703; notebook E402 hits vanished with the removed imports).
+  Evidence: JSON compare vs HEAD shows only cell `source` changed (cell count, outputs, execution counts, metadata identical) in 2/5/8/3/2 cells.
+  Left 3: nb1 cell 14 E701 (Step 5); nb2 cell 12 F821 `times` (2 hits). It was already there, hidden by the nb2 parse error until Step 2:
+  cell 12 uses `times` defined only in later cells 13/15 (out-of-order execution).
 
 ---
 
