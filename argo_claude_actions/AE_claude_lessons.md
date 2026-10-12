@@ -79,6 +79,19 @@ Each entry follows this structure:
 - **Why**: exploratory code is exactly the code a human reads cold later and cannot tell how much it was used or trusted. The done-check
   has to be an explicit step, because the existing rule alone did not stop me.
 
+### 10. Checked whether a name was defined with a text search; it matched commented-out code
+
+- **Mistake** (2026-10-12, [e4b07a2]): while planning the nb4 F821 fix, I checked whether `df_argo_january`/`february` were defined with a
+  substring test (`"x =" in source`) on cell source. It matched a commented-out line in cell 3. I told the user the month split was active and
+  offered "Uncomment cell-4 defs"; the user picked it on that false premise. I caught it during execution and the user re-decided (repoint to
+  `df_argo_shallow`). **Related slip**, same session: I wrote "has tests" into the `compare_kernels.py` module docstring before checking (it has
+  none); caught before commit.
+- **Rule**: before claiming a name is defined, used, or live, parse the code: `ast.parse` per file or cell (comments and dead strings drop out),
+  or ruff F821/F841. Grep alone only with comment lines filtered (`grep -v '^\s*#'`), then confirm with `ast`. Verify every fact behind an
+  AskUserQuestion option before offering it. Docstring claims (has tests, callers, run counts) need evidence first: grep the tests dir or the
+  graph's `tests_for` query.
+- **Why**: the user decides from what I report, so a wrong premise means a wrong decision. Text search cannot tell live code from comments.
+
 ---
 
 _Update this file immediately after any user correction._

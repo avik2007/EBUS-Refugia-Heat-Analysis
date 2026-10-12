@@ -2,6 +2,13 @@
 
 ---
 
+## 2026-10-12 — [e9e1713] Lesson #10: verify definitions by parsing, not text search
+
+- Self-caught error in [e4b07a2]: a substring check matched commented-out nb4 cell-3 code, so the user decided on a false premise. Related slip: a wrong "has tests" claim in the `compare_kernels.py` docstring.
+- Added lesson #10 to `AE_claude_lessons.md` and a matching Hard-Won Rule line in `CLAUDE.md` (user approved).
+
+---
+
 ## 2026-10-12 — [e4b07a2] Lint audit + plan + checkpoint (no lint edits yet)
 
 - Repo has no linter config, no CI, no linter in `ebus-cloud-env`. Ran `uvx ruff@0.6.9 check` (defaults, read-only), excluding `.worktrees,.git-backup,ArgoData,AEResults`:

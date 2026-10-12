@@ -121,6 +121,8 @@ Key directories:
 
 **Verify pipeline claims against code, not specs**: e.g. we do NOT use the RG mean (`climatology_source` is only a label); the GPR target is `StandardScaler`-ed `ohc_per_m`. Grep before asserting what the pipeline does (lesson #8).
 
+**Verify definitions by parsing**: use `ast` or ruff (F821/F841), not grep alone. Text search matches commented-out code. Verify every fact behind an option before offering it to the user (lesson #10).
+
 **`AEResults/` is at `ArgoEBUSAnalysis/`**, not inside `ArgoEBUSCloud/`. Paths must traverse up: `os.path.join(base_dir, "..", "AEResults", ...)`.
 
 <!-- code-review-graph MCP tools -->
