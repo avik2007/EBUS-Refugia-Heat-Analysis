@@ -205,8 +205,10 @@ def generalized_cross_validation(df, feature_cols=['lat', 'lon'], target_col='te
     #("LOOO" is not the technically accurate name for the method, but I mix it up sometimes with KFolding.)
     elif (method == 'KFold' or method=='LOOO'): 
         n_splits = int(100 / k_fold_data_percent)
-        if n_splits < 2: n_splits = 2
-        if n_splits >= len(df): n_splits = len(df)
+        if n_splits < 2:
+            n_splits = 2
+        if n_splits >= len(df):
+            n_splits = len(df)
         cv = KFold(n_splits=n_splits, shuffle=True, random_state=42)
         print(f"   ⚡ Strategy: {n_splits}-Fold CV (Testing {k_fold_data_percent}% per fold)")
     else:
@@ -255,7 +257,8 @@ def generalized_cross_validation(df, feature_cols=['lat', 'lon'], target_col='te
     y_true = np.array(y_true)
     y_sigmas = np.array(y_sigmas)
     
-    if len(y_preds) == 0: return np.array([])
+    if len(y_preds) == 0:
+        return np.array([])
 
     z_scores = (y_true - y_preds) / y_sigmas
     y_true_c = scaler_y.inverse_transform(y_true.reshape(-1,1)).flatten()
@@ -395,7 +398,6 @@ def validate_moving_window(df, feature_cols=['lat', 'lon'], target_col='temp',
     y_scaled = scaler_y.fit_transform(y.reshape(-1, 1)).flatten()
     
     phys_scale_X = scaler_X.scale_
-    phys_scale_y = scaler_y.scale_[0]
     X_rad = np.radians(X[:, :2]) 
     radius_rad = radius_km / 6371.0
 
@@ -457,7 +459,8 @@ def validate_moving_window(df, feature_cols=['lat', 'lon'], target_col='temp',
     
     # Loop over Folds/Floats
     for i, (train_idx, test_idx) in enumerate(cv.split(X_scaled, y_scaled, groups=groups)):
-        if max_samples and samples_processed >= max_samples: break
+        if max_samples and samples_processed >= max_samples:
+            break
         
         # Subsample test set
         points_needed = max_samples - samples_processed if max_samples else len(test_idx)
@@ -493,7 +496,8 @@ def validate_moving_window(df, feature_cols=['lat', 'lon'], target_col='temp',
                     neighbor_mask = dists < radius_rad
                     valid_train_indices = train_idx[neighbor_mask]
                     
-                    if len(valid_train_indices) < min_neighbors: continue
+                    if len(valid_train_indices) < min_neighbors:
+                        continue
                     
                     # Local Bounds logic
                     avg_scale_km = np.mean(phys_scale_X) * 111.0
@@ -585,7 +589,8 @@ def validate_moving_window(df, feature_cols=['lat', 'lon'], target_col='temp',
     y_true = np.array(y_true)
     y_sigmas = np.array(y_sigmas)
     
-    if len(y_preds) == 0: return np.array([])
+    if len(y_preds) == 0:
+        return np.array([])
 
     z_scores = (y_true - y_preds) / y_sigmas
     y_true_c = scaler_y.inverse_transform(y_true.reshape(-1,1)).flatten()
@@ -777,7 +782,8 @@ def produce_kriging_map(df,
                 
                 # If this pixel is in a "Void" (no nearby floats), leave it as NaN.
                 # This explicitly identifies the "Observationally Opaque" regions.
-                if np.sum(mask) < min_neighbors: continue
+                if np.sum(mask) < min_neighbors:
+                    continue
                 
                 # --- THE KRIGING STEP ---
                 # 1. Prepare Target Point (Lat, Lon, Time) scaled to global norms

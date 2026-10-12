@@ -78,7 +78,8 @@ def compute_ohc_layer(ds_input, layer_label):
 # size, and lumps their data together, creating a terribly spatially averaged heat content, subject
 # to biases in a region that may have heterogeneous heat content (north south bias, for example))
 def make_timeseries(da_ohc):
-    if da_ohc is None: return None
+    if da_ohc is None:
+        return None
     df = da_ohc.to_dataframe().reset_index()
     df = df.set_index('TIME')
     # Resample to Monthly Mean

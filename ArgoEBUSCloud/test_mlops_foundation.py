@@ -325,9 +325,9 @@ def test_script05_plot_dir_matches_get_project_paths():
     assert plot_dir_via_script05_formula == _os.path.normpath(get_project_paths()["plots"])
 
 
-import textwrap
+import textwrap  # noqa: E402
 
-from ebus_core.config_schema import load_config
+from ebus_core.config_schema import load_config  # noqa: E402
 
 
 def test_load_config_dispatches_by_kind(tmp_path):
@@ -358,7 +358,7 @@ def test_load_config_rejects_missing_kind(tmp_path):
     assert "config_kind" in str(excinfo.value)
 
 
-from ebus_core.manifest import canonical_config_dict, config_hash
+from ebus_core.manifest import canonical_config_dict, config_hash  # noqa: E402
 
 
 def test_canonical_config_dict_excludes_description():
@@ -414,7 +414,7 @@ def test_config_hash_is_64_char_hex():
     int(h, 16)  # raises ValueError if not valid hex
 
 
-from ebus_core.manifest import capture_code, capture_env, capture_host
+from ebus_core.manifest import capture_code, capture_env, capture_host  # noqa: E402
 
 
 def test_capture_code_returns_required_fields():
@@ -444,7 +444,7 @@ def test_capture_host_returns_hostname_and_platform():
     assert "platform" in host and host["platform"]
 
 
-from ebus_core.manifest import (
+from ebus_core.manifest import (  # noqa: E402
     write_manifest, read_manifest, check_collision, ManifestCollisionError,
 )
 
@@ -505,9 +505,9 @@ def test_check_collision_different_hash_raises(tmp_path):
     assert "aaaa" in msg and "bbbb" in msg
 
 
-import json as _json
+import json as _json  # noqa: E402
 
-from ebus_core.manifest import append_registry
+from ebus_core.manifest import append_registry  # noqa: E402
 
 
 def test_append_registry_appends_one_line(tmp_path):
@@ -529,7 +529,7 @@ def test_append_registry_appends_one_line(tmp_path):
     assert parsed["depth_range"] == [0, 100]
 
 
-from ebus_core.runner import derive_run_id
+from ebus_core.runner import derive_run_id  # noqa: E402
 
 
 def test_derive_run_id_matches_existing_canonical_pattern():
@@ -556,7 +556,7 @@ def test_derive_run_id_for_ingestion():
 
 
 
-from ebus_core.runner import build_manifest
+from ebus_core.runner import build_manifest  # noqa: E402
 
 
 def test_build_manifest_has_all_required_top_keys():
@@ -624,7 +624,7 @@ def test_build_manifest_ingestion_config():
 
 
 
-from ebus_core.runner import run_analysis
+from ebus_core.runner import run_analysis  # noqa: E402
 
 
 def test_run_analysis_dispatches_to_existing_function(tmp_path, monkeypatch):
@@ -778,7 +778,7 @@ def test_run_analysis_registry_status_incomplete_when_audit_missing(tmp_path, mo
     assert line["status"] == "incomplete"
 
 
-from ebus_core.runner import run_ingestion
+from ebus_core.runner import run_ingestion  # noqa: E402
 
 
 def test_run_ingestion_dispatches(tmp_path, monkeypatch):
@@ -1064,7 +1064,7 @@ def test_pipeline_entrypoints_share_first_five_param_contract():
     assert params_02[:5] == expected_first_five
 
 
-import subprocess as _subprocess
+import subprocess as _subprocess  # noqa: E402
 
 
 def test_cli_validate_prints_run_id(tmp_path):
@@ -1363,11 +1363,11 @@ def test_backfill_metadata_assumed_fields_present(tmp_path):
     assert "region" not in cfg.backfill_metadata.assumed_fields
 
 
-import numpy as np
-import sys
-from pathlib import Path
+import numpy as np  # noqa: E402
+import sys  # noqa: E402
+from pathlib import Path  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ebus_core.argoebus_gp_physics import GibbsKernel
+from ebus_core.argoebus_gp_physics import GibbsKernel  # noqa: E402
 
 
 def test_gibbs_kernel_sigmoid_endpoints():
@@ -1754,10 +1754,10 @@ def test_analyze_rolling_correlations_records_lml():
 # profile-level Argo T/S/P pull from Ifremer ERDDAP, local cache, no S3/Coiled.
 # ---------------------------------------------------------------------------
 
-from pathlib import Path
-from typing import Any
+from pathlib import Path  # noqa: E402
+from typing import Any  # noqa: E402
 
-from ebus_core.config_schema import ProfilePullConfig
+from ebus_core.config_schema import ProfilePullConfig  # noqa: E402
 
 
 def _valid_profile_pull_kwargs() -> dict:
@@ -1868,7 +1868,7 @@ def test_build_manifest_profile_pull_config() -> None:
     assert m["inputs"]["erddap_dataset_id"] == "ArgoFloats"
 
 
-from ebus_core.profile_pull import (
+from ebus_core.profile_pull import (  # noqa: E402
     build_erddap_url,
     fetch_month,
     month_ranges,
@@ -2011,7 +2011,7 @@ def test_pull_profiles_writes_parquet_and_counts(tmp_path: Path, monkeypatch: py
     assert df["pres_adjusted_qc"].dtype == object  # QC flags stay text
 
 
-from ebus_core.runner import run_profile_pull
+from ebus_core.runner import run_profile_pull  # noqa: E402
 
 
 def test_run_profile_pull_dispatches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

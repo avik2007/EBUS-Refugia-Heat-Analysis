@@ -23,9 +23,6 @@ def diagnose_density(region="california", lat_step=0.5, lon_step=0.5, time_step=
     n_floats = df['platform_number'].nunique() if 'platform_number' in df.columns else "N/A"
     
     # Calculate density metrics
-    # Unique 3D bins (lat/lon/time)
-    n_bins = len(df.groupby(['lat_bin', 'lon_bin', 'time_bin']).size())
-    
     # Average points per 10-day bin
     avg_per_bin = df['n_raw_points'].mean() if 'n_raw_points' in df.columns else "N/A"
     

@@ -34,6 +34,12 @@
   Evidence: JSON compare vs HEAD shows only cell `source` changed (cell count, outputs, execution counts, metadata identical) in 2/5/8/3/2 cells.
   Left 3: nb1 cell 14 E701 (Step 5); nb2 cell 12 F821 `times` (2 hits). It was already there, hidden by the nb2 parse error until Step 2:
   cell 12 uses `times` defined only in later cells 13/15 (out-of-order execution).
+  Commit 6d38edb.
+- **Step 5 DONE (manual):** nb2 cell 12 (`np.where((times...` one-liner) moved after cell 13 (user choice; JSON round-trip verified byte-identical first).
+  E701: 16 one-line `if`s split (gp_physics 7, ArgoGPR 7, Collater 1, nb1 cell 14 1). E402: 24 `# noqa: E402` via `ruff --add-noqa`
+  (gp_physics 3 pilot-section imports, test_mlops_foundation 21), same form as `aebus_cli.py:27`. F841: removed `n_bins` (+ its comment;
+  `08_ae_diagnose_density.py`, was computed but never reported), `phys_scale_y` (gp_physics:784, ArgoGPR:401; real uses elsewhere keep their own assignment).
+  Evidence: `ruff check` (default rules, whole repo) **All checks passed!**; py_compile OK; imports OK; pytest 142 passed.
 
 ---
 
