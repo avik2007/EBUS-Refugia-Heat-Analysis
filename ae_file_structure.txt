@@ -221,6 +221,11 @@ ArgoEBUSAnalysis/
 │   └── 2026-04-01_float_census_plan.md   # Original plan for Script 09 (superseded by
 │                                          #   the revised per-year PNG design, 2026-04-02).
 │
+├── ae_plans/                              # Structured Antigravity research & blueprints.
+│   ├── README.md                          # Workflow guide for requests and reports.
+│   ├── agy_research_requests/             # Research questions & tickets for Antigravity.
+│   └── agy_research_reports/              # Deep-dive science reports, proofs, and blueprints.
+│
 ├── argo_gemini_actions/                   # Gemini LLM research logs.
 │   ├── AE_gemini_todo.md                  # Forward-looking research/science task list.
 │   ├── AE_gemini_recentactions.md         # Log of completed Gemini research sessions.

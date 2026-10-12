@@ -2,6 +2,72 @@
 
 ---
 
+## 2026-10-12 — [e4b07a2] Lint audit + plan + checkpoint (no lint edits yet)
+
+- Repo has no linter config, no CI, no linter in `ebus-cloud-env`. Ran `uvx ruff@0.6.9 check` (defaults, read-only), excluding `.worktrees,.git-backup,ArgoData,AEResults`:
+  250 hits / 30 files (F401 83, F541 63, E402 31, F811 24, E701 16, F821 15, SyntaxError 12, E703 3, F841 3) + 9 W605.
+- Real NameError bugs found (F821): `ConvergenceWarning` unimported (`argoebus_gp_physics.validate_moving_window`), `raiseKeyError(` (gp_physics:1885, plotting:118),
+  `stats` unimported (`plotting.plot_physics_history`), `run_id` undefined (`03_ae_inspect_data.py:128`), same 5 in root `ArgoGPR.py`, nb4 cells 8-10 use commented-out vars.
+- User decisions: scope D (everything), include W605, full docs on 19 touched functions, nb4 = uncomment cell-4 defs, no ruff config (Docker + uv).
+- Plan: `.claude/plans/before-you-dive-into-concurrent-robin.md` (DRAFT, awaiting approval). Checkpoint commit + tag `pre-lint-2026-10-12` made at user request
+  (includes last session's uncommitted docs: CONTEXT, GEMINI, file structure, claude + gemini action files).
+
+---
+
+## 2026-10-08 — [3c8f1a6] Todo cleanup (user request): stale entries moved here, Docker + uv made Priority 1
+
+Full text of every removed entry is in git history of `argo_claude_actions/AE_claude_todo.md` (HEAD 1b3ab1d).
+- **Docker + uv** moved to top of todo as PRIORITY 1 (user, 2026-10-08). Still not started, needs brainstorm + plan.
+- **Moved out as done / superseded** (already logged in their own session entries below): Presentation slides; Gibbs post-implementation (session 17);
+  RG-Gibbs kernel implementation (session 16); californiav3 Matérn baseline (session 11); MLOps Foundation + audit gaps (sessions 5-9);
+  2026-04-26 HISTORICAL and 2026-04-25 / 2026-04-24 SUPERSEDED MLOps entries; 2026-09-19 MLD/N2 item (merged into the Rossby item 2026-09-20).
+- **2026-04-11 RG-Gibbs directive** moved out: its blocked l(x) question was settled (sigmoid in dist_to_coast, implemented session 16).
+  Its RG-climatology tasks were never built (`00_ae_rg*` absent; CLAUDE.md: pipeline does not use the RG mean). Focus-slider demo idea carried into the LinkedIn item.
+- **2026-07-17 "Brief Gemini on Gibbs results"** moved out: covered by Antigravity's 2026-07-17 audit (DM test, d_0, time_ls pegged at 200 d, verdict).
+  Its unanswered anisotropy lower-bound question was carried into the d_0 item [#2] as step 6.
+- **Engine test coverage**: all 6 suites exist (signature drift = `test_pipeline_entrypoints_share_first_five_param_contract`, `test_mlops_foundation.py:1039`, 9a40339). Only `test_pipeline.py` is left in todo.
+- **Stale notes fixed in place**: `profile_pull` "UNCOMMITTED" became commits 3f23ede / 571dd88 / 1b3ab1d; d_0 item "held uncommitted" became 5bf18b9;
+  2026-09-18 loose ends lost item 1 (committed in 5bf18b9; branch `fix/restore-antigravity-hln-vertical-delta` no longer exists) and item 4 (test exists);
+  Rossby NEXT SESSION item 1 marked partly done (Holte per-profile comparison).
+- **Caution lines added** to the LinkedIn and github.io items: RMSRE comes from random-bin CV and is likely optimistic (HARD RULING 2026-09-20). Portfolio still says "v2: In Progress" (`docs/index.html:451`).
+- Also fixed the same stale signature-drift claim in Claude's memory note `project_engine_untested`. Nothing committed this session (report, todo, recentactions all uncommitted / untracked).
+
+---
+
+## 2026-10-08 — [9d3f6a2] Verified Antigravity c1/MLD report; critique appended as §5 of the report (plan `.claude/plans/antigravity-made-a-plan-warm-pnueli.md`, approved)
+
+- Report: `ae_plans/agy_research_reports/2026-10-08_argo_mld_pycnocline_and_baroclinic_modes_rossby_radius_review.md`. Read-only checks: 2015 profile parquet, `holte_compare/joined_profiles.csv`, numerical tests of the report's code, Crossref/doi.org.
+- Main recommendation holds (c1 from N2(z) eigen solve + WKB; drop H1/MLD/tanh). 0-2000 dbar WKB c1 median 2.02 m/s (710 profiles reaching >=1990 dbar).
+- Report code: uneven-grid matrix bug gives c1 -25% (1.905 vs exact 2.546); treats the float's deepest level as the seafloor (2015 max pres median 1200 dbar; test 1200 m float / 4000 m water gives 0.50 vs 2.55).
+- Literature flags: Flierl "200-400 m" interface vs our mode-1 zero crossing median 710 dbar; Houry link 404 (1998 in URL); Chelton WKB stats unverified (PDF 403); Ji/Romero are temperature papers; split-and-merge likely Thomson & Fine 2003.
+- Edit: 1 header line + §5 appended (diff vs scratchpad copy shows only those). User checklist M1-M8 = todo [7b1e4c8]; open decisions D1-D3 in §5.3.
+
+---
+
+## 2026-10-08 — [c4d91e7] Tanh-fit spike, window option (a) top 300 dbar (scratchpad only, nothing tracked)
+
+- Script `tanh_fit_pilot.py` + output `tanh_pilot/tanh_fits.csv` in scratchpad. Single tanh step on sigma0, 2,170 profiles of 2015, gate dsig>0.05, 10<zp<290, 2<=delta<=100, >=5 levels within 2 delta.
+- Result: gate pass 86.8% (59% Jul/Aug, ~98% Jan-May) but the fit is the WRONG feature. Median delta 69 dbar, dsig ~2.5 kg/m3, rmse median 0.084 kg/m3: tanh fits the whole top-300 m thermocline ramp, not the mixed-layer-base step. zp median 92 dbar (Jan-May 96-104, Jul-Sep 64-69); zp - Z median +23.5 dbar (corr 0.84), zp - B +48, zp - Holte dt +46.
+- Worst-20 check: 5904021/153 zp 128.6 (step at 88, Holte 85.8), 5904107/126 zp 143 (Holte 88). All 20 pass the gate yet none lands near the step. Gate (n_in>=5) is meaningless when delta ~65.
+- Cause: sigma0 keeps rising below the step (no lower plateau), so one tanh with free asymptote spreads over the window. 276 profiles hit delta>100 bound.
+- Takeaway: option (a) as specified does not give a sharp pycnocline depth. Candidate fixes (options b/c, not tried): adaptive window ending shortly below the step, tanh + linear background term, or two tanh steps. zp as a "thermocline centre" may still suit a two-layer H1 for c1 (needs a physics call).
+
+---
+
+## 2026-10-08 — [b7e2a41] Investigated worst 20 Holte-vs-ours MLD disagreements (read-only, no repo code changed)
+
+- Reordered todo: profile_pull/Holte, Rossby kernel, then Docker+uv (now #3).
+- Scratch scripts (scratchpad, not tracked): `inspect_worst.py`, `scan_worst.py`. Source: `AEResults/aeplots/holte_compare/worst_profiles.csv` + 2015 `profiles.parquet`.
+- Finding: 16/20 worst = ours shallower (B 16-65 dbar vs Holte 42-90). Shape: weak 0.03 kg/m3 step near 30 dbar, then near-uniform sigma0 (only +0.006..0.019 more) down to a sharp pycnocline at Holte depth (e.g. 5904021/153: sigma0 24.014@10, 24.044@31, 24.057@84, 24.109@88.6, 24.36@90). Threshold 0.03 trips on the weak step; Holte hybrid (gradient/fit) finds the real step. Not a QC or sampling bug (488-level 2-dbar profiles).
+- 4/20 opposite, inspected level by level (all are weak-gradient or inverted profiles where Holte's own da_mld and dt_mld disagree, so the "disagreement" is ours vs the shallow hybrid answer):
+  - 4901632/86: weak slope to ~54 dbar then sharp pycnocline 56-62; answers: Holte da 10.6, ours B 15.7, Holte dt 42.8. Real step ~58.
+  - 4901667/184: sharp step 56->66 dbar (sigma0 24.175->24.70); Holte da 20.7, ours B 27.5, Holte dt 55.8 (only dt right).
+  - 5904283/28: smooth gradual rise, no step; Holte da 13.5, ours B 43, Holte dt 77.6. Intrinsically ambiguous.
+  - 5903601/119: 66 levels, top-20 dbar inversion (+0.036 then back) T/S compensated; ours A 17.7 trips on it; Holte 65.7.
+- Conclusion: threshold MLD (ours and Holte da) is fragile on weak-gradient/barrier-layer/inverted profiles; no QC bug found. Supports fitting tanh to sigma0 (step location is robust to the weak upper slope).
+
+---
+
 ## 2026-10-07 — `profile_pull` config kind (plan `.claude/plans/okay-i-agee-with-merry-wall.md`, approved)
 
 - Context steps: found Holte per-profile + monthly-clim netCDFs (`mixedlayer.ucsd.edu/data/Argo_mixedlayers_{all,monthlyclim}_04142022.nc`, 317 + 115 MB, in scratchpad `holte_mld/`); disk 860 GB free of 1007 GB. Plan approved by user.
