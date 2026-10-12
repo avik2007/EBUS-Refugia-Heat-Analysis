@@ -31,7 +31,8 @@ def diagnose_density(region: str = "california", lat_step: float = 0.5, lon_step
     INPUTS: region -- registry key (e.g. "california", "californiav2"). lat_step, lon_step -- bin
         size in degrees. time_step -- bin width in days. depth_range -- (top, bottom) in metres,
         positive down. Together they rebuild the run_id of the ingestion parquet.
-    OUTPUT: dict with region, depth (the depth_range), n_rows (number of 3D lat/lon/time bins),
+    OUTPUT: dict with region, depth (the depth_range), n_rows (parquet row count), n_bins (unique
+        lat_bin/lon_bin/time_bin groups, i.e. occupied 3D grid cells; <= n_rows),
         n_floats (unique platform_number, or "N/A"), and median_bins_per_10d (median occupied bins
         per time_bin, 0 if there is no time_bin column). Returns None if the parquet cannot be read.
     """
@@ -56,10 +57,15 @@ def diagnose_density(region: str = "california", lat_step: float = 0.5, lon_step
     n_floats = df['platform_number'].nunique() if 'platform_number' in df.columns else "N/A"
     
     # Calculate density metrics
+    # Unique 3D bins (lat/lon/time). Can be < n_rows if a bin holds several rows
+    # (e.g. one row per float), so it is the true count of occupied grid cells.
+    n_bins = len(df.groupby(['lat_bin', 'lon_bin', 'time_bin']).size())
+
     # Average points per 10-day bin
     avg_per_bin = df['n_raw_points'].mean() if 'n_raw_points' in df.columns else "N/A"
-    
-    print(f"   ✅ Rows (3D Bins): {n_rows:,}")
+
+    print(f"   ✅ Rows          : {n_rows:,}")
+    print(f"   ✅ Unique 3D Bins: {n_bins:,}")
     print(f"   ✅ Unique Floats : {n_floats}")
     print(f"   ✅ Avg Obs/Bin   : {avg_per_bin}")
     
@@ -75,6 +81,7 @@ def diagnose_density(region: str = "california", lat_step: float = 0.5, lon_step
         "region": region,
         "depth": depth_range,
         "n_rows": n_rows,
+        "n_bins": n_bins,
         "n_floats": n_floats,
         "median_bins_per_10d": time_counts.median() if 'time_bin' in df.columns else 0
     }

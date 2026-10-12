@@ -10,6 +10,14 @@ env spec files (`environment*.yml` etc.), Coiled software-env definitions (Coile
 Add `argopy` to the env spec: `ArgoHeatContentDataCollater.py` needs it and it is absent from `ebus-cloud-env` (only in the `oceanography` env).
 
 ---
+## 2026-10-12 — [4bd0c8a] [NEXT SESSION, user approved direction 2026-10-12] Test gaps found during lint sweep (from [e4b07a2])
+Present a detailed test plan first (protocol), then implement both.
+1. `compare_kernels.py` (DM + HLN harness for Rossby vs plain GPR) has no tests. Add a small synthetic test before trusting its verdicts.
+2. CLI tests in `ArgoEBUSCloud/test_mlops_foundation.py` (~:1093 onward) call root-relative `ArgoEBUSCloud/aebus_cli.py`. 7 fail spuriously if pytest runs from inside `ArgoEBUSCloud/`.
+   Fix: anchor the path to `__file__`. Until then run `conda run -n ebus-cloud-env python -m pytest ArgoEBUSCloud -q` from the repo root (baseline 142 passed).
+
+---
+
 ## 2026-10-08 — [7b1e4c8] USER: check report §5.1 items M1-M8
 Report: `ae_plans/agy_research_reports/2026-10-08_argo_mld_pycnocline_and_baroclinic_modes_rossby_radius_review.md` §5.1 (Flierl interface depth, Houry 404 link, Chelton WKB stats, Ji/Romero tanh+beta*z, Chu & Fan vs Thomson & Fine, Gill §6.4, Holte description, "Stealth Warming confirmed"). Claude's evidence: recentactions [9d3f6a2].
 
@@ -139,19 +147,6 @@ repo layout, signature drift = `test_pipeline_entrypoints_share_first_five_param
 Moved to recentactions 2026-10-08 [3c8f1a6]. **Still open:** wire `ArgoEBUSCloud/test_pipeline.py` (live-network Dask smoke script,
 not pytest, not in CI) into the pytest run as a trimmed offline version, or replace it with a mocked-ERDDAP integration test
 (deleting it needs explicit permission).
-
----
-
-## 2026-10-12 — [4b72c17] USER decide: lint-sweep leftovers (from [e4b07a2])
-1. `ArgoEBUSCloud/ebus_core/argoebus_plotting.py`: imported by nothing; its 2 functions duplicate `argoebus_gp_physics` plot functions. Delete? (deletion needs explicit permission)
-2. `ArgoEBUSCloud/08_ae_diagnose_density.py`: dead `n_bins` assignment was deleted in commit 134ce90 (computed, never reported). Restore it into the printed output instead?
-
----
-
-## 2026-10-12 — [4bd0c8a] Test gaps found during lint sweep (from [e4b07a2])
-1. `compare_kernels.py` (DM + HLN harness for Rossby vs plain GPR) has no tests. Add a small synthetic test before trusting its verdicts.
-2. CLI tests in `ArgoEBUSCloud/test_mlops_foundation.py` (~:1093 onward) call root-relative `ArgoEBUSCloud/aebus_cli.py`. 7 fail spuriously if pytest runs from inside `ArgoEBUSCloud/`.
-   Fix: anchor the path to `__file__`. Until then run `conda run -n ebus-cloud-env python -m pytest ArgoEBUSCloud -q` from the repo root (baseline 142 passed).
 
 ---
 

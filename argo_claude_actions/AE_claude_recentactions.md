@@ -2,6 +2,17 @@
 
 ---
 
+## 2026-10-12 — [4b72c17] Lint-sweep leftovers resolved (user decisions)
+
+- `ebus_core/argoebus_plotting.py` (unused duplicate): user said leave it. No change.
+- `08_ae_diagnose_density.py`: restored `n_bins` (unique lat/lon/time bins, deleted as F841 in 134ce90). It is now printed ("Unique 3D Bins") and returned in the dict, so it shows in the comparison summary.
+  The docstring now separates `n_rows` (parquet rows) from `n_bins`. Evidence: scratch check with a stubbed `pd.read_parquet` (3 rows, 2 bins) gives n_rows 3, n_bins 2, n_floats 2;
+  ruff clean; pytest 142 passed (repo root).
+- Pre-existing, not changed: the "Bins/10d" stats count rows per time_bin, not unique bins.
+- [4bd0c8a] (compare_kernels tests + `__file__`-anchored CLI paths): user approved the direction; scheduled for next session.
+
+---
+
 ## 2026-10-12 — [e9e1713] Lesson #10: verify definitions by parsing, not text search
 
 - Self-caught error in [e4b07a2]: a substring check matched commented-out nb4 cell-3 code, so the user decided on a false premise. Related slip: a wrong "has tests" claim in the `compare_kernels.py` docstring.
