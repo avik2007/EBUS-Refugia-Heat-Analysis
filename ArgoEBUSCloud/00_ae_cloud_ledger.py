@@ -10,8 +10,18 @@ Data Lake without having to log into the AWS Web Console.
 import s3fs
 from ebus_core.ae_utils import get_ebus_registry
 
-def list_s3_datasets(region="california"):
-    """Scans your AWS S3 bucket and prints a clean ledger of all processed data."""
+def list_s3_datasets(region: str = "california") -> None:
+    """
+    Scan a region's AWS S3 bucket and print a numbered ledger of the processed .parquet datasets.
+
+    WHY: lets the user see which binned-OHC runs (one parquet per run_id) already exist in the data
+    lake without opening the AWS console, so the right filename can be copied into analysis scripts.
+
+    INPUTS: region -- registry key from ebus_core.ae_utils.get_ebus_registry() (e.g. "california",
+        "californiav2"); selects which S3 bucket is scanned.
+    OUTPUT: None. Prints to stdout only. An unknown region, a missing bucket or an AWS connection
+        error is reported as a printed message, not raised.
+    """
     registry = get_ebus_registry()
     
     if region not in registry:

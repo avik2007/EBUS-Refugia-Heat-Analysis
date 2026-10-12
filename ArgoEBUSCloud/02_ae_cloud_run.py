@@ -22,12 +22,26 @@ from ebus_core.ae_utils import get_ae_config
 cloud_provider = "aws"
 compute_region = "us-east-1" 
 
-def run_cloud_pipeline(region="california", lat_step=0.5, lon_step=0.5, time_step=30.0, 
-                       depth_range=(0, 100), n_workers=3,
-                       start_date=None, end_date=None):
+def run_cloud_pipeline(region: str = "california", lat_step: float = 0.5, lon_step: float = 0.5,
+                       time_step: float = 30.0, depth_range: tuple[float, float] = (0, 100),
+                       n_workers: int = 3, start_date: str | None = None,
+                       end_date: str | None = None) -> None:
     """
     API-based ingestion pipeline using Ifremer ERDDAP.
     Dynamically requests temporal and spatial bounds and applies OHC physics.
+
+    WHY: this is the canonical ingestion step. It turns raw Argo profiles (pressure, temperature,
+    salinity) into the binned ocean-heat-content table that every GPR analysis reads from S3.
+    It runs on a Coiled/Dask cluster because a full year of profiles is too large for one machine.
+
+    INPUTS: region -- registry key (e.g. "california", "californiav2"); sets the lat/lon box and
+        the S3 bucket. lat_step, lon_step -- bin size in degrees. time_step -- bin width in days.
+        depth_range -- (top, bottom) of the depth layer in metres, positive down
+        (0-100 Skin, 150-400 Source, 500-1000 Background). n_workers -- Coiled worker count.
+        start_date, end_date -- ISO "YYYY-MM-DD" window; None keeps the registry default window.
+    OUTPUT: None. Writes s3://<bucket>/<run_id>.parquet with one row per (time_bin, lat_bin,
+        lon_bin): ohc, ohc_per_m, n_raw_points, platform_number, dist_to_coast_km. The cluster
+        is always shut down, and any error is printed and re-raised.
     """
     
     # --- 1. CONFIGURATION (The Depth-Aware Step) ---

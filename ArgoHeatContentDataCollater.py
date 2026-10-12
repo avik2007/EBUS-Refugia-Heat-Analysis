@@ -1,3 +1,20 @@
+"""
+Original (pre-cloud) Argo loader and ocean-heat-content (OHC) toolkit: ERDDAP fetch with local
+pickle cache, TEOS-10 thermodynamics, layer OHC integration, regional time series and the first
+estimate_ohc_from_raw_bins.
+
+WHY THIS FILE EXISTS: first data pipeline of the project (Dec 2025 - Jan 2026), used to pull Argo
+profiles for the California Current box and turn them into OHC before the move to S3 + Coiled.
+
+STATUS (2026-10-12): LEGACY / SUPERSEDED by ArgoEBUSCloud/ebus_core/argoebus_thermodynamics.py
+(cloud version of the OHC binning) and the ERDDAP ingestion in 02_ae_cloud_run.py. Only imported
+by notebooks 4.TestDataLoadAndValidationMethods.ipynb and 5.FigureOutOHCFromArgoDFData.ipynb
+(`import ArgoHeatContentDataCollater as ahdc`). Kept for those notebooks, so do not delete.
+
+CAVEATS: needs `argopy`, which is NOT installed in ebus-cloud-env; import it from the
+`oceanography` conda env. make_timeseries is an unweighted regional mean, biased toward densely
+sampled sub-regions.
+"""
 import numpy as np
 import os
 import pandas as pd
@@ -77,7 +94,19 @@ def compute_ohc_layer(ds_input, layer_label):
 # monthly mean trends. This function takes all the floats in the region we picked (no matter what the
 # size, and lumps their data together, creating a terribly spatially averaged heat content, subject
 # to biases in a region that may have heterogeneous heat content (north south bias, for example))
-def make_timeseries(da_ohc):
+def make_timeseries(da_ohc: xr.DataArray | None) -> pd.Series | None:
+    """
+    Regional monthly-mean time series of a per-profile heat-content DataArray (no spatial
+    weighting).
+
+    WHY: quick first look at seasonal/interannual OHC change. Biased toward densely sampled
+    sub-regions; make_spatially_weighted_timeseries is the bin-weighted alternative.
+
+    INPUTS: da_ohc -- named DataArray with a TIME coordinate (one value per profile, e.g. OHC
+        in J/m^2), or None.
+    OUTPUT: Series indexed by month start (freq 'MS'), holding the mean of all profiles in each
+        month; None if da_ohc is None.
+    """
     if da_ohc is None:
         return None
     df = da_ohc.to_dataframe().reset_index()
@@ -115,27 +144,33 @@ def make_spatially_weighted_timeseries(da_ohc):
     regional_means.index = regional_means.index.to_timestamp()
     
     return regional_means
-"""
+def load_argo_data_advanced(nc_dir: str, start_date: str, end_date: str,
+                            lat_bounds: list[float], lon_bounds: list[float],
+                            depth_bounds: list[float] = [0, 2000]) -> pd.DataFrame:
+    """
     Fetches Argo data. Checks local cache first; if missing, downloads from Erddap and saves.
-    
-    Args:
-        nc_dir (str): Directory where the processed DataFrame will be saved/loaded.
-        start_date, end_date (str): 'YYYY-MM-DD'.
-        lat_bounds, lon_bounds (list): [min, max].
-        depth_bounds (list): [min, max] in meters.
     Fetches Argo data specifically for Ocean Heat Content analysis.
-    
+
     Improvements:
     - Fetches Salinity (PSAL) alongside Temperature (TEMP).
     - Preserves FULL profiles (all valid depth levels).
-    - SAVES 'DEPTH' instead of 'PRES' (Renames pressure variable).
+    - Keeps pressure as 'pres' (dbar) and adds 'depth' (m, positive down, TEOS-10 z_from_p).
     - Handles 'ADJUSTED' (Quality Controlled) variables automatically.
 
-    Returns:
-    - pd.DataFrame with columns: [float_id, time_days, lat, lon, pres, temp, psal]
+    WHY: the local-NetCDF-era loader behind notebooks 4/5 and ArgoGPR experiments (pre-cloud).
+
+    INPUTS: nc_dir -- cache directory; the cleaned table is pickled there as
+        argo_<start>_to_<end>_..._z<dmin>_<dmax>.pkl and re-read on later calls.
+        start_date, end_date -- 'YYYY-MM-DD'; start_date is also the time_days origin.
+        lat_bounds, lon_bounds -- [min, max] in degrees (lon in -180..180).
+        depth_bounds -- [min, max] pressure range sent to the argopy fetcher (dbar, ~metres).
+    OUTPUT: DataFrame with one row per valid profile level: temp (degC, adjusted when available),
+        psal (PSU), pres (dbar), depth (m), lat, lon, date, float_id (str), time_days (days since
+        start_date), sorted by float_id, date, pres. Rows with NaN in temp/psal/pres/lat/lon/date
+        are dropped. An empty DataFrame is returned when the download fails or the variables are
+        missing.
     """
-def load_argo_data_advanced(nc_dir, start_date, end_date, lat_bounds, lon_bounds, depth_bounds=[0, 2000]):
-    
+
     # 1. SETUP & FILENAME GENERATION
     ref_date = pd.to_datetime(start_date)
     os.makedirs(nc_dir, exist_ok=True)

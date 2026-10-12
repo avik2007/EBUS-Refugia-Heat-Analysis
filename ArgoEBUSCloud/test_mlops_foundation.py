@@ -625,10 +625,19 @@ def test_build_manifest_ingestion_config():
 
 
 from ebus_core.runner import run_analysis  # noqa: E402
+from pathlib import Path  # noqa: E402
 
 
-def test_run_analysis_dispatches_to_existing_function(tmp_path, monkeypatch):
-    """run_analysis must call _call_run_diagnostic_inspection with config-derived kwargs."""
+def test_run_analysis_dispatches_to_existing_function(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    run_analysis must call _call_run_diagnostic_inspection with config-derived kwargs.
+
+    INPUTS: tmp_path -- pytest temp dir; it receives the aelogs/aeplots outputs and the registry,
+        so AEResults/ is never touched. monkeypatch -- replaces the real dispatch with a fake
+        that records its kwargs and writes a dummy audit CSV.
+    OUTPUT: None. Asserts that region, depth_range, kernel_type and window_size_days reach the
+        dispatch, and that run_analysis writes manifest.json and the registry line.
+    """
     # Override outputs to tmp_path so we don't pollute AEResults/
     kwargs = _valid_analysis_kwargs()
     kwargs["outputs"] = {

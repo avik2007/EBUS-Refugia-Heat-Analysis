@@ -36,6 +36,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from datetime import date
+from typing import Any
 
 # Epoch used by the ArgoEBUS pipeline (days since 1999-01-01)
 TIME_EPOCH = date(1999, 1, 1)
@@ -172,7 +173,9 @@ def compute_vertical_delta_metrics(layer_data):
     return merged
 
 
-def generate_vertical_delta_plots(layer_data, merged_df, layer_configs, output_dir="AEResults/aeplots/vertical_delta"):
+def generate_vertical_delta_plots(layer_data: dict[str, pd.DataFrame], merged_df: pd.DataFrame,
+                                  layer_configs: dict[str, dict[str, Any]],
+                                  output_dir: str = "AEResults/aeplots/vertical_delta") -> None:
     """
     Generates publication-quality diagnostic figures for the Vertical Delta analysis.
 
@@ -190,7 +193,11 @@ def generate_vertical_delta_plots(layer_data, merged_df, layer_configs, output_d
     layer_configs : dict
         Layer metadata (titles, colors, depths).
     output_dir : str
-        Destination directory for output PNG files.
+        Destination directory for output PNG files (relative to the current directory).
+
+    Returns:
+    --------
+    None. Writes the figures listed above into output_dir and prints each saved path.
     """
     os.makedirs(output_dir, exist_ok=True)
     

@@ -1,6 +1,6 @@
 # [e4b07a2] Repo-wide lint fixes (ruff default rules + W605) with full docs on touched functions
 
-**Status:** APPROVED by user 2026-10-12 (incl. Step 7 choices: inline comments only on changed lines; module docstrings on the 7 files). Executing.
+**Status:** DONE 2026-10-12. All 7 steps committed on top of tag `pre-lint-2026-10-12`; ruff 259 -> 0; pytest 142 passed. Log: `argo_claude_actions/AE_claude_recentactions.md` [e4b07a2].
 **Branch:** stay on `feat/rossby_deform_radius_gp` (no new branch: hard stop).
 **Rollback point:** checkpoint commit + local tag `pre-lint-2026-10-12` (Step 0).
 

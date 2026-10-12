@@ -50,14 +50,22 @@ from ebus_core.argoebus_gp_physics import (
 )
 
 
-def run_matern_comparison(region="california", lat_step=0.5, lon_step=0.5,
-                          time_step=30.0, depth_range=(0, 100)):
+def run_matern_comparison(region: str = "california", lat_step: float = 0.5, lon_step: float = 0.5,
+                          time_step: float = 30.0,
+                          depth_range: tuple[float, float] = (0, 100)) -> None:
     """
     Loads the processed OHC parquet from S3, runs both GP variants, and saves
     audit CSVs + physics PNGs to separate named folders for comparison.
 
     Parameters match get_ae_config exactly so the S3 path and run_id are derived
     consistently with scripts 01–03.
+
+    INPUTS: region -- registry key (e.g. "california"). lat_step, lon_step -- bin size in degrees.
+        time_step -- bin width in days. depth_range -- (top, bottom) in metres, positive down.
+    OUTPUT: None. Writes AEResults/aelogs/{run_id}_2d_rbf/ and {run_id}_3d_matern05/ (audit CSV,
+        CV pickle, physics PNGs), plus 2D-only kriging snapshots in
+        AEResults/aeplots/snapshot_{run_id}_2d_rbf/. Returns early with a printed
+        message if the parquet cannot be read.
     """
 
     # --- 1. CONFIG & PATHS ---

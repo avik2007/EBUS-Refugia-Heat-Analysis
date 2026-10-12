@@ -1,3 +1,21 @@
+"""
+Statistical comparison of two GPR kernels (stationary Matern vs non-stationary Gibbs) from their
+rolling-window audit CSVs: Diebold-Mariano with HLN small-sample correction, Wilcoxon and
+overlapping block bootstrap.
+
+WHY THIS FILE EXISTS: the Gibbs kernel's lower median RMSRE had to be tested for significance.
+Overlapping rolling windows (45 d wide, 10 d step) make per-window losses autocorrelated, so a
+naive paired test overstates significance. Written by Antigravity (HLN + config-derived lag),
+restored to the repo 2026-09-16 (a1a1c21).
+
+STATUS (2026-10-12): run by hand from the repo root (`python compare_kernels.py`). No tests cover
+this file. The Rossby-radius kernel plan
+(.claude/plans/rossby-radius-kernel-plan.md) reuses this harness against plain Matern GPR.
+
+CAVEATS: compare_layers hardcodes the californiav3 2015 audit folders and a cwd-relative
+AEResults/aelogs path. RMSRE inputs come from random in-window CV and are likely optimistic
+(user ruling 2026-09-20: LOFO + k-fold are mandatory for the Rossby kernel).
+"""
 import os
 import numpy as np
 import pandas as pd
@@ -129,7 +147,24 @@ def block_bootstrap_ci(matern, gibbs, block_size=5, n_boot=10000, confidence=0.9
     
     return ci_lower, ci_upper
 
-def compare_layers():
+def compare_layers() -> None:
+    """
+    Print a per-layer statistical audit of Gibbs (non-stationary) vs stationary Matern GPR,
+    based on the RMSRE and Std-Z columns of their rolling-window audit CSVs.
+
+    WHY: decides whether the Gibbs kernel's lower RMSRE is real. Overlapping 45 d windows with a
+    10 d step make the window losses autocorrelated, so the naive Wilcoxon p-value is reported
+    alongside the HLN-corrected Diebold-Mariano test and a block-bootstrap CI.
+
+    INPUTS: none. Reads hardcoded californiav3 2015 (10 d bins) audit CSVs for the Skin
+        (d0_100), Source (d150_400) and Background (d500_1000) layers from AEResults/aelogs/,
+        relative to the current directory, so run it from the repo root.
+    OUTPUT: None. Prints, for each layer: RMSRE median/mean (fraction and %), Std-Z mean/std,
+        Wilcoxon p, DM and HLN-DM statistics with two- and one-sided p-values, a 95%
+        block-bootstrap CI of the mean RMSRE difference (Matern minus Gibbs, so > 0 favours Gibbs),
+        and a verdict (one-sided HLN p < 0.05).
+        Layers with a missing CSV are skipped with a message.
+    """
     aelogs_dir = "AEResults/aelogs"
     layers = [
         ("Skin Layer (0-100m)", "d0_100"),

@@ -1,3 +1,23 @@
+"""
+Original (pre-cloud) Gaussian Process Regression toolkit for Argo data: global and moving-window
+cross-validation, rolling-window physics analysis, production kriging maps and plots.
+
+WHY THIS FILE EXISTS: first GPR implementation of the project (Dec 2025 - Mar 2026). It was used to
+test kriging of temperature and integrated ocean heat content on local NetCDF pulls, before the
+pipeline moved to S3 + Coiled.
+
+STATUS (2026-10-12): LEGACY / SUPERSEDED by ArgoEBUSCloud/ebus_core/argoebus_gp_physics.py
+(generalized copy of these functions, plus 3D mode, Matern/Gibbs kernels and saving) and
+argoebus_plotting.py. Only imported by notebooks 4.TestDataLoadAndValidationMethods.ipynb and
+5.FigureOutOHCFromArgoDFData.ipynb (`import ArgoGPR as ag`). Not used by the pipeline, the runner
+or the tests. Kept for those notebooks, so do not delete.
+
+CAVEATS: RBF kernels only. analyze_rolling_correlations scores each window on a random
+in-window train/test split, so its RMSRE is an optimistic interpolation score. LOFO is only
+available in generalized_cross_validation / validate_moving_window (method='LOFO').
+"""
+from typing import Any
+
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -20,10 +40,13 @@ The following function provides the option for the global validation of a Gaussi
 Use this if you are happy with coming up with one set of correlation lengths (one for lat, one for lon, optionally one for time)
 for your system. 
 """
-def generalized_cross_validation(df, feature_cols=['lat', 'lon'], target_col='temp', 
-                                 method='KFold', k_fold_data_percent=10,
-                                 auto_tune=True, tune_subsample_frac=0.05, tune_iterations=5,
-                                 length_scale_val=1.0, noise_val=0.1):
+def generalized_cross_validation(df: pd.DataFrame, feature_cols: list[str] = ['lat', 'lon'],
+                                 target_col: str = 'temp',
+                                 method: str = 'KFold', k_fold_data_percent: float = 10,
+                                 auto_tune: bool = True, tune_subsample_frac: float = 0.05,
+                                 tune_iterations: int = 5,
+                                 length_scale_val: float | list[float] = 1.0,
+                                 noise_val: float = 0.1) -> dict[str, Any] | np.ndarray:
     """
     Global GP Validation (Smart Hybrid).
     Splits the data into Train/Test sets and fits ONE Gaussian Process to the entire training set.
@@ -86,6 +109,12 @@ def generalized_cross_validation(df, feature_cols=['lat', 'lon'], target_col='te
        MANUAL knob in PHYSICAL UNITS (Variance in Target Units^2).
        Used only if auto_tune=False.
     ---------------------------------------------------------------------------
+
+    RETURNS: dict with z_scores (hold-out Z-scores), rmse (target units), best_length_scale
+    (physical units per feature) and best_noise (target units^2). Returns an empty np.ndarray
+    when no hold-out predictions were made.
+
+    LEGACY: superseded by ebus_core.argoebus_gp_physics.generalized_cross_validation.
     """
     print(f"\n🚀 STARTING GLOBAL VALIDATION: {method}")
 
@@ -293,12 +322,14 @@ This is almost certaintly the best thing to use, but it is computationally incre
 time varying correlation distances. Save this for cloud computing.
 """
 
-def validate_moving_window(df, feature_cols=['lat', 'lon'], target_col='temp', 
-                           method='LOFO', k_fold_data_percent=10,
-                           radius_km=300, min_neighbors=10, max_samples=1000,
-                           auto_tune=True, tune_subsample_frac=0.05, tune_iterations=5,
-                           length_scale_val=1.0, noise_val=0.1,
-                           optimization_mode='group'): 
+def validate_moving_window(df: pd.DataFrame, feature_cols: list[str] = ['lat', 'lon'],
+                           target_col: str = 'temp',
+                           method: str = 'LOFO', k_fold_data_percent: float = 10,
+                           radius_km: float = 300, min_neighbors: int = 10, max_samples: int = 1000,
+                           auto_tune: bool = True, tune_subsample_frac: float = 0.05,
+                           tune_iterations: int = 5,
+                           length_scale_val: float | list[float] = 1.0, noise_val: float = 0.1,
+                           optimization_mode: str = 'group') -> np.ndarray:
     """
     Moving Window (Local GP) Validation with Adaptive Optimization.
     
@@ -383,6 +414,11 @@ def validate_moving_window(df, feature_cols=['lat', 'lon'], target_col='temp',
          * Speed: Fastest.
          * Accuracy: Lower (Ignores that physics change spatially).
     ---------------------------------------------------------------------------
+
+    RETURNS: np.ndarray of hold-out Z-scores, (true - predicted) / predicted sigma; ideal std 1.0.
+    Empty when no test point had enough neighbours.
+
+    LEGACY: superseded by ebus_core.argoebus_gp_physics.validate_moving_window.
     """
     print(f"\n🚀 STARTING MOVING WINDOW VALIDATION: {method}")
     print(f"   Config: Radius={radius_km}km | Mode: {optimization_mode.upper()}")
@@ -681,13 +717,40 @@ def validate_moving_window(df, feature_cols=['lat', 'lon'], target_col='temp',
         - 'uncertainty' (Standard Deviation / Error Bars)
     """
 
-def produce_kriging_map(df, 
-                        grid_lat, grid_lon, grid_time,
-                        target_col='temp',
-                        radius_km=300, min_neighbors=5,
-                        final_length_scale=1.0, final_noise=0.1,
-                        is_3d=True, time_buffer = 60):
-   
+def produce_kriging_map(df: pd.DataFrame,
+                        grid_lat: np.ndarray, grid_lon: np.ndarray, grid_time: np.ndarray,
+                        target_col: str = 'temp',
+                        radius_km: float = 300, min_neighbors: int = 5,
+                        final_length_scale: float | np.ndarray = 1.0, final_noise: float = 0.1,
+                        is_3d: bool = True, time_buffer: int = 60) -> xr.Dataset:
+    """
+    Production mapper: krige sparse Argo values onto a regular (time, lat, lon) grid with a
+    FIXED kernel (no optimisation), using a local neighbourhood around each grid cell.
+
+    WHY: the validation functions pick the length scale and noise; this function applies them to
+    make the gridded map. Each grid cell uses only nearby points (radius_km) so the cost stays
+    manageable for large inputs.
+
+    LEGACY: superseded by ebus_core.argoebus_gp_physics.produce_kriging_map. No coastlines.
+
+    INPUTS: df -- point data with lat, lon (degrees), time_days (days) and target_col.
+        grid_lat, grid_lon -- 1D output axes in degrees. grid_time -- 1D output times in days
+        (same units as time_days).
+        target_col -- the field to map (e.g. temp in degC, an OHC column in J/m^2).
+        radius_km -- haversine search radius for neighbours, in km.
+        min_neighbors -- minimum points (in the time slice, then in the radius) needed to predict a
+        cell; cells below it stay NaN.
+        final_length_scale -- RBF length scale(s) in StandardScaler units (sigmas): scalar
+        (isotropic) or one per feature.
+        final_noise -- WhiteKernel noise level in scaled units.
+        is_3d -- True: time_days is a third GP feature. False: lat/lon only.
+        time_buffer -- half-width in days of the time slice around each grid_time
+        (|t - t_grid| < time_buffer).
+    OUTPUT: xr.Dataset on (time, lat, lon) with data variables <target_col> (prediction) and
+        <target_col>_uncert (1-sigma). attrs record the kernel and units ("Joules/m^2" when
+        target_col contains "ohc", else "degC").
+    """
+
     
     # ---------------------------------------------------------
     # 1. SETUP & SCALING
@@ -943,37 +1006,69 @@ Feeds into ag.plot_kriging_snapshot()
         Values are DataFrames containing the raw True vs Predicted values for every test point.
         Useful for deep-dive statistical debugging (e.g., checking for bias).
     """
-def analyze_rolling_correlations(df, 
+def analyze_rolling_correlations(df: pd.DataFrame,
                                  # --- DATA INPUTS ---
-                                 feature_cols=['lat_bin', 'lon_bin'], # Adjusted defaults for binned data
-                                 target_col='ohc_per_m',              # Adjusted default target
-                                 time_col='time_bin',                 # Adjusted default time column
-                                 
+                                 feature_cols: list[str] = ['lat_bin', 'lon_bin'], # Adjusted defaults for binned data
+                                 target_col: str = 'ohc_per_m',              # Adjusted default target
+                                 time_col: str = 'time_bin',                 # Adjusted default time column
+
                                  # --- VALIDATION STRATEGY ---
-                                 k_fold_data_percent=10,      
-                                 
+                                 k_fold_data_percent: float = 10,
+
                                  # --- OPTIMIZATION (HYPERPARAMETERS) ---
-                                 auto_tune=True,
-                                 tune_subsample_frac=0.1,     
-                                 tune_iterations=5,           
-                                 length_scale_val=1.0,        
-                                 noise_val=0.1,               
-                                 
+                                 auto_tune: bool = True,
+                                 tune_subsample_frac: float = 0.1,
+                                 tune_iterations: int = 5,
+                                 length_scale_val: float | list[float] = 1.0,
+                                 noise_val: float = 0.1,
+
                                  # --- ROLLING WINDOW CONFIG ---
-                                 window_size_days=90, 
-                                 step_size_days=30,
-                                 
+                                 window_size_days: float = 90,
+                                 step_size_days: float = 30,
+
                                  # --- AUTO-CALIBRATION (RELIABILITY CONTROL) ---
-                                 auto_calibrate=True,
-                                 target_z_bounds=(0.9, 1.1),
-                                 target_rmsre=0.05,          
-                                 max_adjust_steps=3
-                                 ):
+                                 auto_calibrate: bool = True,
+                                 target_z_bounds: tuple[float, float] = (0.9, 1.1),
+                                 target_rmsre: float = 0.05,
+                                 max_adjust_steps: int = 3
+                                 ) -> tuple[pd.DataFrame, dict[float, pd.DataFrame]]:
     """
-    Performs a "Rolling Window" Gaussian Process analysis to assess how ocean physics 
+    Performs a "Rolling Window" Gaussian Process analysis to assess how ocean physics
     (spatial correlation) and model reliability change over time.
-    
+
     Compatible with output from 'estimate_ohc_from_raw_bins'.
+
+    LEGACY: superseded by ebus_core.argoebus_gp_physics.analyze_rolling_correlations, which adds
+    3D mode, Matern/Gibbs kernels and min_bins. This copy keeps the original RBF-only behaviour.
+
+    INPUTS: df -- binned (or raw) Argo table. Must contain time_col, feature_cols (falls back from
+        "lat_bin" to "lat" etc.) and target_col.
+        feature_cols -- GP input coordinates, normally lat/lon in degrees.
+        target_col -- field to krige, e.g. ohc_per_m or temperature (degC).
+        time_col -- time coordinate in days (time_bin = days since 1999-01-01; falls back to
+        time_days).
+        k_fold_data_percent -- % of each window held out for validation (random split; 50% when
+        the window has fewer than 20 points).
+        auto_tune -- True: optimise the length scales (bounds 0.01-5) and noise (1e-5 to 10) by
+        maximum likelihood. False: keep the initial values fixed.
+        tune_subsample_frac -- accepted for API compatibility; unused in this function.
+        tune_iterations -- optimiser restarts when auto_tune is True.
+        length_scale_val -- initial RBF length scale(s) in StandardScaler units; a scalar
+        (isotropic) or one value per feature column.
+        noise_val -- initial WhiteKernel noise level, in scaled variance units.
+        window_size_days, step_size_days -- window width and stride, in days.
+        auto_calibrate -- if True (and auto_tune), rescale the noise, length scales held fixed,
+        until the std of the hold-out Z-scores falls inside target_z_bounds.
+        target_z_bounds -- acceptable (low, high) std of the Z-scores (ideal 1.0).
+        target_rmsre -- RMSRE pass threshold (fraction), only used for the printed status icon.
+        max_adjust_steps -- maximum noise-recalibration passes.
+    OUTPUT: (results_df, cv_details).
+        results_df -- one row per fitted window: window_start, window_center (days), rmsre
+        (fraction), std_z, noise_val (scaled units), n_points, and scale_<feature> (learned length
+        scale in the feature's physical units, e.g. degrees).
+        cv_details -- {window_center: DataFrame of y_true, y_pred, rel_err, z_score} for the
+        held-out points in physical units. Windows with fewer than 10 points, or whose fit
+        raises, are skipped.
     """
     
     print("🕵️ STARTING ROLLING ANALYSIS")
@@ -1230,17 +1325,41 @@ PIPELINE: TAKES OUTPUT FROM ArgoGPR.analyze_rolling_correlations()
     grid_res : float
         Resolution of the output map in degrees (e.g., 0.5 deg).
     """
-def plot_kriging_snapshot(df_raw, 
-                          results_df, 
-                          target_date, 
+def plot_kriging_snapshot(df_raw: pd.DataFrame,
+                          results_df: pd.DataFrame,
+                          target_date: float,
                           # --- CONFIG ---
-                          feature_cols=['lat_bin', 'lon_bin'], # Must match what you ran analysis with
-                          target_col='ohc_per_m', 
-                          time_col='time_bin',        # The column name in df_raw
-                          window_size_days=90,
-                          grid_res=0.5, 
-                          cmap='magma_r'):
-    
+                          feature_cols: list[str] = ['lat_bin', 'lon_bin'], # Must match what you ran analysis with
+                          target_col: str = 'ohc_per_m',
+                          time_col: str = 'time_bin',        # The column name in df_raw
+                          window_size_days: float = 90,
+                          grid_res: float = 0.5,
+                          cmap: str = 'magma_r') -> None:
+    """
+    Re-krige one rolling window onto a regular lat/lon grid with its already-learned
+    hyperparameters, then show side-by-side maps of the prediction and its 1-sigma uncertainty.
+
+    WHY: turns the per-window length scales and noise from analyze_rolling_correlations into a
+    picture, so a reader can see what the GP is actually mapping in one season.
+
+    LEGACY: superseded by ebus_core.argoebus_gp_physics.plot_kriging_snapshot (which returns the
+    figure for saving and handles units/epochs). This copy only calls plt.show().
+
+    INPUTS: df_raw -- the binned table given to analyze_rolling_correlations.
+        results_df -- its per-window output; needs window_center, noise_val and
+        scale_<feature> columns.
+        target_date -- requested time in time_col units (days since 1999-01-01); the closest
+        window_center is used.
+        feature_cols -- [lat, lon] columns in degrees, same order as in the analysis.
+        target_col -- the kriged field (e.g. ohc_per_m).
+        time_col -- time column of df_raw, in days.
+        window_size_days -- width of the data slice around the window centre, in days.
+        grid_res -- output grid spacing in degrees. cmap -- matplotlib colormap for the mean map.
+    OUTPUT: None. Shows the figure. Returns early (prints, no figure) when the window has fewer
+        than 10 points. Raises ValueError/KeyError when results_df lacks window_center or a
+        scale_<feature> column.
+    """
+
     # ---------------------------------------------------------
     # 1. PARAMETER LOOKUP (The Bridge)
     # ---------------------------------------------------------

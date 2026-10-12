@@ -1,3 +1,16 @@
+"""
+Kriging-snapshot and physics-history plots for rolling-window GPR results (cloud-era copy).
+
+WHY THIS FILE EXISTS: early cloud-era split of the plotting functions out of the GPR module.
+
+STATUS (2026-10-12): UNUSED. No script, test or notebook imports this module. The live versions of
+plot_kriging_snapshot and plot_physics_history are in argoebus_gp_physics.py (imported by scripts
+03-06 and the runner path). The 2026-10-12 lint pass fixed two NameErrors here (raiseKeyError,
+missing scipy.stats import). They could never fire in the pipeline because nothing imports this
+file. Kept, not deleted (deletion needs user approval).
+
+CAVEATS: may drift from the gp_physics copies; prefer those.
+"""
 # cloud plotting file for argo ebus analysis
 import numpy as np
 import pandas as pd

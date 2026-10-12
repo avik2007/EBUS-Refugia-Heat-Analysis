@@ -19,8 +19,29 @@ from ebus_core.argoebus_gp_physics import (
     plot_kriging_snapshot
 )
 
-def run_diagnostic_inspection(region="california", lat_step=0.5, lon_step=0.5, 
-                              time_step=30.0, depth_range=(0, 100)):
+def run_diagnostic_inspection(region: str = "california", lat_step: float = 0.5, lon_step: float = 0.5,
+                              time_step: float = 30.0,
+                              depth_range: tuple[float, float] = (0, 100)) -> None:
+    """
+    Run the rolling-window GPR diagnostic on one binned-OHC run, then save snapshots, an audit
+    CSV, a CV pickle and the physics-history plots.
+
+    WHY: the first end-to-end "inspect" step after ingestion (script 02). It checks whether
+    kriging works on the 0-100 m Response/Skin layer and how the fitted correlation lengths
+    (anisotropy) change through the year. Later analysis scripts follow the same pattern.
+
+    INPUTS: region -- registry key (e.g. "california"). lat_step, lon_step -- bin size in degrees.
+        time_step -- bin width in days. depth_range -- (top, bottom) in metres, positive down.
+        Together these rebuild the run_id, so they must match the ingestion run that wrote the
+        parquet. The signature follows the shared pipeline contract
+        (region, lat_step, lon_step, time_step, depth_range).
+    OUTPUT: None. Reads s3://<bucket>/<run_id>.parquet. GPR target is ohc_per_m on
+        (lat_bin, lon_bin), with a 30-day window stepped every 15 days. Writes:
+        AEResults/aeplots/snapshot_<run_id>/snapshot_<run_id>_day<N>.png (one per window, N = days
+        since 1999-01-01), AEResults/aelogs/<run_id>/audit_<run_id>.csv,
+        cv_details_<run_id>.pkl, and the physics-history PNGs. Returns early with a printed
+        message if the parquet cannot be read.
+    """
     # --- 1. SETUP & HOUSEKEEPING ---
     # Fetch config that matches the 0-100m depth naming
     config = get_ae_config(

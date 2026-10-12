@@ -42,6 +42,8 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import os
 import gc
+from datetime import date
+from typing import Any
 from ebus_core.ae_utils import get_ae_config, ensure_ae_dirs
 from ebus_core.argoebus_gp_physics import (
     analyze_rolling_correlations,
@@ -50,16 +52,41 @@ from ebus_core.argoebus_gp_physics import (
 )
 
 
-def run_diagnostic_inspection(region="california", lat_step=0.5, lon_step=0.5,
-                              time_step=10.0, depth_range=(0, 100),
-                              run_suffix="",
-                              spatial_ls_upper_bound=10,
-                              time_ls_bounds_days=(15.0, 45.0),
-                              step_size_days=10,
-                              kernel_type="matern0.5",
-                              gibbs_params=None,
-                              date_start=None, date_end=None,
-                              **_):
+def run_diagnostic_inspection(region: str = "california", lat_step: float = 0.5, lon_step: float = 0.5,
+                              time_step: float = 10.0, depth_range: tuple[float, float] = (0, 100),
+                              run_suffix: str = "",
+                              spatial_ls_upper_bound: float = 10,
+                              time_ls_bounds_days: tuple[float, float] = (15.0, 45.0),
+                              step_size_days: float = 10,
+                              kernel_type: str = "matern0.5",
+                              gibbs_params: dict[str, Any] | None = None,
+                              date_start: date | None = None, date_end: date | None = None,
+                              **_: Any) -> None:
+    """
+    Canonical Skin/Source/Background-layer GPR diagnostic: rolling 3D (lat, lon, time) GP fit
+    over one year of binned OHC, with snapshots, audit CSV, CV pickle and physics plots saved.
+
+    WHY: this is the analysis entry point the MLOps runner dispatches to
+    (ebus_core/runner.py). It replaced 03_ae_inspect_data.py with the configuration chosen by the
+    RMSRE (C2), temporal (T1-T3) and spatial (S1-S2) experiments; see the module docstring.
+
+    INPUTS: region, lat_step, lon_step, time_step, depth_range -- shared pipeline contract that
+        rebuilds the ingestion run_id. Units: degrees for the lat/lon steps, days for time_step,
+        metres positive down for the (top, bottom) depth_range.
+        run_suffix -- extra tag appended to the output folder name ("" for the canonical run).
+        spatial_ls_upper_bound -- upper bound on the spatial length scales, in StandardScaler units.
+        time_ls_bounds_days -- (lower, upper) bound on the time length scale, in days.
+        step_size_days -- stride between rolling-window centres, in days (window width is fixed at
+        45 d). kernel_type -- "matern0.5", "gibbs" or another analyze_rolling_correlations kernel.
+        gibbs_params -- GibbsKernel settings (l_min_km, l_max_km, d_transition_*, k_steepness_*,
+        anisotropy_*) built by the runner; only used when kernel_type == "gibbs".
+        date_start, date_end -- analysis year as datetime.date; None keeps the registry default.
+        **_ -- extra runner kwargs, accepted and ignored.
+    OUTPUT: None. Writes AEResults/aeplots/snapshot_<output_run_id>/ (2D snapshots) and
+        AEResults/aelogs/<output_run_id>/ (audit CSV, CV pickle, physics PNGs), where
+        output_run_id = run_id + kernel suffix (e.g. "_3dmatern_w45") + run_suffix. Prints an
+        RMSRE / Std-Z summary. Returns early with a printed message if the parquet cannot be read.
+    """
     # --- 1. SETUP & HOUSEKEEPING ---
     # get_ae_config builds the run_id used to locate the S3 parquet. The S3
     # key is unchanged from script 03 — same data, different analysis config.

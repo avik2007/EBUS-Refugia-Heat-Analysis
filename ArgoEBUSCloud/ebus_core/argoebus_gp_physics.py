@@ -1,3 +1,22 @@
+"""
+Gaussian Process Regression engine for the ArgoEBUS pipeline: kernels, cross-validation, rolling
+window analysis, kriging maps and diagnostic plots.
+
+WHY THIS FILE EXISTS: generalized, importable version of the root ArgoGPR.py, used by the cloud
+pipeline on binned OHC (target = StandardScaler-ed ohc_per_m on lat_bin/lon_bin[/time_bin]).
+Contents: GibbsKernel (non-stationary, coast-distance length scale), generalized_cross_validation,
+validate_moving_window, produce_kriging_map, analyze_rolling_correlations (2D/3D, RBF / Matern /
+Gibbs), plot_kriging_snapshot, plot_physics_history, plot_float_coverage, and at the end the
+2026-09-20 local-window pilot section (select_box_window ... analyze_local_window_gp).
+
+STATUS (2026-10-12): LIVE core library. Imported by scripts 03, 03b, 04, 04b, 05 (both),
+06, d0_lml_sweep.py and run_local_window_pilot.py, and reached by the MLOps runner through
+05_ae_update_tomatern0.5.py. Tested by test_mlops_foundation.py and test_local_window_gp.py.
+
+CAVEATS: the rolling-window CV is a random in-window split, so RMSRE / Std-Z are optimistic
+interpolation scores (user ruling 2026-09-20: LOFO + k-fold are mandatory for the Rossby kernel).
+The pilot section carries its own PRELIMINARY caveats in its header comment.
+"""
 # this is the script that generalizes gaussian process regression code from ArgoGPR in ArgoEBUSAnalysis folder
 
 # I will be reusing the following code:
@@ -397,7 +416,7 @@ def generalized_cross_validation(
     tune_iterations: int = 5,
     length_scale_val: float | list[float] = 1.0,
     noise_val: float = 0.1,
-) -> dict[str, Any]:
+) -> dict[str, Any] | np.ndarray:
     """
     Global GP Validation (Smart Hybrid).
     Splits the data into Train/Test sets and fits ONE Gaussian Process to the entire training set.
@@ -460,6 +479,10 @@ def generalized_cross_validation(
        MANUAL knob in PHYSICAL UNITS (Variance in Target Units^2).
        Used only if auto_tune=False.
     ---------------------------------------------------------------------------
+
+    RETURNS: dict with z_scores (hold-out Z-scores), rmse (target units), best_length_scale
+    (physical units per feature) and best_noise (target units^2). Returns an empty np.ndarray
+    when no hold-out predictions were made.
     """
     print(f"\n🚀 STARTING GLOBAL VALIDATION: {method}")
 
@@ -1799,7 +1822,7 @@ def plot_kriging_snapshot(
     # "Month YYYY" string for the plot title.
     units_label: str | None = None,
     time_epoch: dt.date | None = None,
-) -> None:
+) -> plt.Figure | None:
     """
     PIPELINE: TAKES OUTPUT FROM ArgoGPR.analyze_rolling_correlations()
 
@@ -1823,6 +1846,24 @@ def plot_kriging_snapshot(
         the closest analysis window in results_df.
     grid_res : float
         Resolution of the output map in degrees (e.g., 0.5 deg).
+    feature_cols : list[str]
+        [lat, lon] columns in degrees, same order as in the analysis.
+    target_col : str
+        The kriged field (e.g. ohc_per_m).
+    time_col : str
+        Time column of df_raw, in days (time_bin = days since 1999-01-01).
+    window_size_days : float
+        Width of the data slice around the window centre, in days.
+    cmap : str
+        Matplotlib colormap for the mean map.
+    units_label, time_epoch :
+        Colorbar unit string and window_center reference date (see the comments in the signature).
+
+    Returns:
+    --------
+    plt.Figure | None
+        The two-panel figure (mean and 1-sigma maps) for the caller to save and close, or None
+        when the window has fewer than 10 points.
     """
 
     # ---------------------------------------------------------

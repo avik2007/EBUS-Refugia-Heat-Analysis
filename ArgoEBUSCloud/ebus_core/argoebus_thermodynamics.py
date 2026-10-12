@@ -1,3 +1,16 @@
+"""
+Thermodynamics and ocean-heat-content (OHC) binning for Argo profiles (TEOS-10 / gsw).
+
+WHY THIS FILE EXISTS: the cloud pipeline needs one importable, side-effect-free OHC step that Dask
+workers can run per partition. This module was split out of the root ArgoHeatContentDataCollater.py.
+
+STATUS (2026-10-12): LIVE. estimate_ohc_from_raw_bins is the OHC step of ingestion: called through
+dask map_partitions by 02_ae_cloud_run.py (and 01_ae_cloud_ingestion.py), and tested by
+test_thermodynamics.py and test_pipeline.py. calculate_thermodynamics and compute_ohc_layer are
+DORMANT (no pipeline caller); see the block comment below before reusing them.
+
+CAVEATS: see the DORMANT CODE block (in-situ temperature, heat content relative to 0 degC).
+"""
 # this script will contain the scripts that allow  for the calculation of thermodynamic quantities
 # this is something like the ArgoHeatContentDataCollater.py in ArgoEBUSAnalysis folder
 

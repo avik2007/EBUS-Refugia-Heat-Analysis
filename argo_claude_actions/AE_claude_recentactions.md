@@ -44,6 +44,25 @@
 - **Step 6 DONE (W605):** 9 invalid escapes in 8 matplotlib LaTeX labels (`$\sigma$`, `$\ell$`) -> `r"..."` / `rf"..."` (gp_physics, plotting, ArgoGPR,
   vertical_delta_analysis, nb3). The `--diff` preview showed no other escapes in those strings, so the label text is unchanged.
   Evidence: ruff defaults + W605 **All checks passed!**; compile with `-W error::SyntaxWarning` OK; nb3 json OK; pytest 142 passed.
+  Commit bc449f7.
+- **Step 7 IN PROGRESS (docs + hints):** touched set recomputed from `git diff pre-lint-2026-10-12..HEAD`: 18 fns (not 19; `ArgoGPR.plot_physics_history`
+  body was never changed, its `stats` fix was a module import). DONE so far: 00 `list_s3_datasets`, 02 `run_cloud_pipeline`, 03 + 05_update
+  `run_diagnostic_inspection`, 04 `run_matern_comparison`, 05_rmsre `run_rmsre_optimization` (docstring notes it now runs C1-C5, not 4),
+  08 `diagnose_density` + module docstring, 09b `print_domain_recommendation`, test `test_run_analysis_dispatches_to_existing_function`
+  (added `from pathlib import Path  # noqa: E402` beside it: annotations are evaluated at def time and the module's Path import comes later).
+  Mid-check: ruff clean, py_compile OK, pytest 142 passed.
+- **Step 7 DONE:** root files: ArgoGPR (`generalized_cross_validation`, `validate_moving_window`, `produce_kriging_map`,
+  `analyze_rolling_correlations`, `plot_kriging_snapshot`), Collater (`make_timeseries`; `load_argo_data_advanced`, whose floating pre-def
+  string became its real docstring and was corrected: code keeps `pres` and adds `depth`, it does not rename PRES->DEPTH), `compare_kernels.compare_layers`,
+  `vertical_delta_analysis.generate_vertical_delta_plots`. Module docstrings (WHY/STATUS/CAVEATS) on all 7: 08, gp_physics, plotting,
+  thermodynamics, ArgoGPR, Collater, compare_kernels. **Wrong existing hints fixed in touched fns:** `gp_physics.plot_kriging_snapshot`
+  `-> None` became `-> plt.Figure | None` (it returns fig; 03-06 save it); `gp_physics.generalized_cross_validation` `-> dict` became `dict | np.ndarray`.
+  **Findings:** `argoebus_plotting.py` is imported by nothing (dupes of the gp_physics plot fns), so its NameErrors never fired;
+  `compare_kernels.py` has no tests (Claude first wrote that it did, checked, corrected before commit).
+  Evidence: AST audit 24 touched fns / 0 missing doc+hints / 0 touched modules without a docstring; ruff (defaults + W605) clean;
+  py_compile `-W error::SyntaxWarning` OK; imports OK (ebus_core x4, ArgoGPR, compare_kernels, vertical_delta, 7 scripts; Collater in `oceanography` env);
+  pytest 142 passed (incl. signature-contract test).
+- **[e4b07a2] COMPLETE.** 7 commits on top of tag `pre-lint-2026-10-12`. Ruff 259 hits -> 0. Not pushed. No ruff config committed (deferred to Docker + uv).
 
 ---
 

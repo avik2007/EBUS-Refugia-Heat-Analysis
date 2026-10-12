@@ -51,8 +51,9 @@ from ebus_core.argoebus_gp_physics import (
 )
 
 
-def run_rmsre_optimization(region="california", lat_step=0.5, lon_step=0.5,
-                           time_step=30.0, depth_range=(0, 100)):
+def run_rmsre_optimization(region: str = "california", lat_step: float = 0.5, lon_step: float = 0.5,
+                           time_step: float = 30.0,
+                           depth_range: tuple[float, float] = (0, 100)) -> None:
     """
     Loads the processed OHC parquet from S3, runs four parameter variants of
     the 3D Matern GP pipeline, and produces a comparison table + diagnostic plots.
@@ -63,6 +64,16 @@ def run_rmsre_optimization(region="california", lat_step=0.5, lon_step=0.5,
     The C0 reference run is loaded from the existing audit CSV written by script
     04 (variant {run_id}_3d_matern05). It is NOT re-run here. If that file is
     missing, the comparison table will omit C0 but all four new runs still proceed.
+
+    NOTE (2026-10-12): the code now runs five variants, C1-C5. C1-C4 are loaded from their
+    audit CSV when one already exists and are only re-run when it is missing. C5 always runs.
+
+    INPUTS: region -- registry key (e.g. "california"). lat_step, lon_step -- bin size in degrees.
+        time_step -- bin width in days. depth_range -- (top, bottom) in metres, positive down.
+    OUTPUT: None. For each variant it writes AEResults/aelogs/<run_id>_3d_m05_<suffix>/
+        (audit CSV + physics PNGs). It also writes an RMSRE overlay plot,
+        AEResults/aeplots/rmsre_overlay_<run_id>_c0_c5.png, and prints the comparison table.
+        Returns early with a printed message if the parquet cannot be read.
     """
 
     # --- 1. CONFIG & PATHS ---

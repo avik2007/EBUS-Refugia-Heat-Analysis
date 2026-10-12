@@ -256,7 +256,7 @@ def plot_mean_density(census, census_dir):
 # Analysis 4 — Domain recommendation helper
 # ---------------------------------------------------------------------------
 
-def print_domain_recommendation(persistence, census):
+def print_domain_recommendation(persistence: pd.DataFrame, census: pd.DataFrame) -> None:
     """
     Identifies cells that had floats in >= MIN_YEARS_PRESENT out of all years,
     sorted by mean n_floats descending.
@@ -270,6 +270,13 @@ def print_domain_recommendation(persistence, census):
       - Define the new domain bounds that will prevent Source Layer GPR regression
 
     Also prints the implied bounding box (min/max lat/lon of qualifying cells).
+
+    INPUTS: persistence -- one row per (lat_bin, lon_bin) cell, with year_count (number of years
+        the cell had >= 1 float) and mean_n_floats, from analyze_persistent_hotspots().
+        census -- raw float census (year, lat_bin, lon_bin, n_floats; bins in degrees) from
+        load_census(); used only to count the total number of years.
+    OUTPUT: None. Prints the qualifying cells (year_count >= MIN_YEARS_PRESENT) and their bounding
+        box in degrees, padded by 2.5 degrees on each side.
     """
     total_years = census["year"].nunique()
     qualifying = (

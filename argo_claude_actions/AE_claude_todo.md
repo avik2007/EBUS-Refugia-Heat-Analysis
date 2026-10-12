@@ -1,8 +1,3 @@
-## 2026-10-12 — [e4b07a2] [ACTIVE, plan DRAFT awaiting approval] Repo-wide lint fixes (ruff defaults + W605, scope D: everything)
-**Plan: `.claude/plans/before-you-dive-into-concurrent-robin.md`.** Rollback point: tag `pre-lint-2026-10-12` (checkpoint commit). 250 hits + 9 W605; 15 F821 are real NameError bugs (ebus_core, 03 script, ArgoGPR, nb4).
-Steps 1-7 = one commit each; Step 7 adds docstrings + hints to 19 touched functions + 7 module docstrings (user chose full docs). No ruff config (deferred to Docker + uv). No push, no new branch.
-
----
 ## 2026-10-07 — [PRIORITY 1, user 2026-10-08] Migrate env management to Docker + uv; remove conda  (NOT STARTED, NOT APPROVED, needs brainstorm + detailed plan)
 
 **Goal (user, 2026-10-07):** convert everything to Docker and uv as much as possible. Remove conda.

@@ -1,7 +1,40 @@
+"""
+Data-density diagnostic for binned-OHC parquet runs: how many bins, floats and observations per
+bin each region/layer actually has.
+
+WHY THIS FILE EXISTS: written 2026-04-01 (Antigravity, commit d8d94e6) during the FX2 / GPR-regression
+investigation, to confirm the "data desert" hypothesis: windows with too few occupied bins make the
+GP underdetermined. It compares the california (30 d bins) and californiav2 (10 d bins) runs
+across the Skin / Source / Background layers.
+
+STATUS (2026-10-12): one-off diagnostic, run by hand (`python 08_ae_diagnose_density.py` from
+ArgoEBUSCloud/). Not called by the runner or tests. It follows the shared pipeline signature
+contract (CONVENTIONS.md).
+
+CAVEATS: reads straight from S3 (needs AWS credentials and the ingestion parquet). The printed
+labels say "10d" even for 30 d-bin runs.
+"""
+from typing import Any
+
 import pandas as pd
 from ebus_core.ae_utils import get_ae_config
 
-def diagnose_density(region="california", lat_step=0.5, lon_step=0.5, time_step=10.0, depth_range=(0, 100)):
+def diagnose_density(region: str = "california", lat_step: float = 0.5, lon_step: float = 0.5,
+                     time_step: float = 10.0,
+                     depth_range: tuple[float, float] = (0, 100)) -> dict[str, Any] | None:
+    """
+    Load one binned-OHC parquet from S3 and print its sampling-density statistics.
+
+    WHY: a sparse window (few occupied lat/lon bins) is a likely cause of high GPR RMSRE.
+    This measures the density directly instead of inferring it from the fit.
+
+    INPUTS: region -- registry key (e.g. "california", "californiav2"). lat_step, lon_step -- bin
+        size in degrees. time_step -- bin width in days. depth_range -- (top, bottom) in metres,
+        positive down. Together they rebuild the run_id of the ingestion parquet.
+    OUTPUT: dict with region, depth (the depth_range), n_rows (number of 3D lat/lon/time bins),
+        n_floats (unique platform_number, or "N/A"), and median_bins_per_10d (median occupied bins
+        per time_bin, 0 if there is no time_bin column). Returns None if the parquet cannot be read.
+    """
     config = get_ae_config(
         region=region,
         lat_step=lat_step,
