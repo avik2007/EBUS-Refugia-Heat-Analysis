@@ -6,15 +6,10 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel
 from sklearn.metrics.pairwise import haversine_distances
-from sklearn.model_selection import KFold, LeaveOneGroupOut
-from sklearn.preprocessing import StandardScaler
-from sklearn.gaussian_process import GaussianProcessRegressor
-from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel
 from sklearn.model_selection import train_test_split
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
 import matplotlib.pyplot as plt
-import matplotlib.dates as mdates
 import scipy.stats as stats
 from sklearn.exceptions import ConvergenceWarning
 import warnings
@@ -184,7 +179,7 @@ def generalized_cross_validation(df, feature_cols=['lat', 'lon'], target_col='te
         
         print(f"      ✅ LEARNED HYPERPARAMETERS (Avg of {tune_iterations} runs):")
         print(f"         Noise (Uncertainty): ±{phys_noise_sigma:.3f} (physical units)")
-        print(f"         Correlation Lengths:")
+        print("         Correlation Lengths:")
         
         for i, col in enumerate(feature_cols):
             val = phys_ls[i]
@@ -200,7 +195,7 @@ def generalized_cross_validation(df, feature_cols=['lat', 'lon'], target_col='te
                 print(f"           - {col}: {val:.3f} (unknown units)")
     else:
         # [CHANGED]: Updated print statement to show the User's Physical Inputs, not the Scaled Internals
-        print(f"   🔧 Manual Mode: Using Fixed Physical Parameters:")
+        print("   🔧 Manual Mode: Using Fixed Physical Parameters:")
         print(f"      - Length Scales: {length_scale_val}")
         print(f"      - Noise Variance: {noise_val}")
 
@@ -975,7 +970,7 @@ def analyze_rolling_correlations(df,
     Compatible with output from 'estimate_ohc_from_raw_bins'.
     """
     
-    print(f"🕵️ STARTING ROLLING ANALYSIS")
+    print("🕵️ STARTING ROLLING ANALYSIS")
     print(f"   Window: {window_size_days}d | Step: {step_size_days}d | Validation: {k_fold_data_percent}%")
     print(f"   Targets: RMSRE < {target_rmsre} | Std Z in {target_z_bounds}")
     
@@ -1255,7 +1250,7 @@ def plot_kriging_snapshot(df_raw,
     best_params = results_df.loc[closest_idx]
     
     center_val = best_params['window_center']
-    print(f"🎨 PLOTTING SNAPSHOT")
+    print("🎨 PLOTTING SNAPSHOT")
     print(f"   Target Date: {target_date}")
     print(f"   Using Tuned Window: {center_val:.1f} (Diff: {time_diffs.min():.1f} days)")
     
@@ -1365,9 +1360,9 @@ def plot_kriging_snapshot(df_raw,
     ax2.gridlines(draw_labels=True, linestyle='--')
     
     mesh2 = ax2.pcolormesh(LON, LAT, y_std, transform=ccrs.PlateCarree(), cmap='Reds', shading='auto', vmin=0)
-    plt.colorbar(mesh2, ax=ax2, label=f"Uncertainty (1$\sigma$)")
+    plt.colorbar(mesh2, ax=ax2, label="Uncertainty (1$\sigma$)")
     ax2.scatter(df_window[feature_cols[1]], df_window[feature_cols[0]], c='green', s=15, marker='o', alpha=0.3)
-    ax2.set_title(f"Uncertainty Map")
+    ax2.set_title("Uncertainty Map")
     
     plt.show()
 

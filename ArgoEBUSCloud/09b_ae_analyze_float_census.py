@@ -277,7 +277,7 @@ def print_domain_recommendation(persistence, census):
         .sort_values("mean_n_floats", ascending=False)
     )
 
-    print(f"\n[analyze] === CALIFORNIAV3 DOMAIN RECOMMENDATION DATA ===")
+    print("\n[analyze] === CALIFORNIAV3 DOMAIN RECOMMENDATION DATA ===")
     print(f"Cells present in >= {MIN_YEARS_PRESENT}/{total_years} years, "
           f"sorted by mean n_floats:")
     print(qualifying.to_string(index=False))
@@ -287,10 +287,10 @@ def print_domain_recommendation(persistence, census):
         lat_max = qualifying["lat_bin"].max() + 2.5
         lon_min = qualifying["lon_bin"].min() - 2.5
         lon_max = qualifying["lon_bin"].max() + 2.5
-        print(f"\n[analyze] Implied bounding box of qualifying cells:")
+        print("\n[analyze] Implied bounding box of qualifying cells:")
         print(f"  lat: [{lat_min}, {lat_max}]")
         print(f"  lon: [{lon_min}, {lon_max}]")
-        print(f"  (Gemini should refine these bounds based on oceanographic rationale)")
+        print("  (Gemini should refine these bounds based on oceanographic rationale)")
     else:
         print("[analyze] WARNING: No cells meet the persistence threshold.")
 

@@ -33,7 +33,7 @@ def list_s3_datasets(region="california"):
         parquet_files = [path for path in contents if path.endswith('.parquet')]
 
         if not parquet_files:
-            print(f"📭 No datasets found. The bucket is currently empty.")
+            print("📭 No datasets found. The bucket is currently empty.")
         else:
             print(f"✅ Found {len(parquet_files)} ready-to-use dataset(s):\n")
             for i, file_path in enumerate(parquet_files, 1):

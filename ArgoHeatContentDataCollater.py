@@ -1,13 +1,8 @@
 import numpy as np
 import os
-import argopy
 import pandas as pd
 import xarray as xr
-import matplotlib.pyplot as plt
-import cartopy.crs as ccrs
-import cartopy.feature as cfeature
 import gsw
-from datetime import datetime   
 from argopy import DataFetcher as ArgoDataFetcher
 
 def calculate_thermodynamics(sp, t, p, lon, lat):
@@ -165,7 +160,7 @@ def load_argo_data_advanced(nc_dir, start_date, end_date, lat_bounds, lon_bounds
             print(f"   ⚠️ Error loading cached file (will re-fetch): {e}")
 
     # 3. FETCH DATA (If not found locally)
-    print(f"\n🌊 INITIATING ARGO FETCH (Source: Erddap)")
+    print("\n🌊 INITIATING ARGO FETCH (Source: Erddap)")
     print(f"   Target: {start_date} to {end_date}")
     print(f"   Region: Lat {lat_bounds} | Lon {lon_bounds}")
     print(f"   Depth:  {depth_bounds[0]}m to {depth_bounds[1]}m")
@@ -179,13 +174,13 @@ def load_argo_data_advanced(nc_dir, start_date, end_date, lat_bounds, lon_bounds
              start_date, end_date]
         )
         ds = fetcher.to_xarray()
-        print(f"   ✅ Data received from server.")
+        print("   ✅ Data received from server.")
     except Exception as e:
         print(f"   ❌ FETCH FAILED: {e}")
         return pd.DataFrame()
 
     # 4. PROCESS DATA
-    print(f"   🔄 Processing profiles...")
+    print("   🔄 Processing profiles...")
     
     # --- A. VARIABLE DETECTION (Standard vs Adjusted) ---
     t_var = 'TEMP_ADJUSTED' if 'TEMP_ADJUSTED' in ds else 'TEMP'

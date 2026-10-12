@@ -106,7 +106,7 @@ plt.close(fig)
 
 # --- COMPARISON SUMMARY TABLE ---
 print(f"\n{'='*60}")
-print(f"COMPARISON SUMMARY")
+print("COMPARISON SUMMARY")
 print(f"{'='*60}")
 print(f"{'Metric':<32} {'2D RBF':>10} {'3D Matern':>12}")
 print(f"{'-'*60}")
@@ -131,6 +131,6 @@ if 'scale_time_days' in results_3d.columns:
 target = 0.05
 won_2d = (results_2d['rmsre'].dropna() <= target).mean() * 100
 won_3d = (results_3d['rmsre'].dropna() <= target).mean() * 100
-print(f"\n  Windows meeting RMSRE < 5% target:")
+print("\n  Windows meeting RMSRE < 5% target:")
 print(f"    2D RBF:       {won_2d:.0f}%")
 print(f"    3D Matern0.5: {won_3d:.0f}%")

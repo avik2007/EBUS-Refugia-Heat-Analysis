@@ -39,7 +39,6 @@ Script 03 (2D-RBF, window=30) is preserved as the historical baseline.
 """
 
 import pandas as pd
-import numpy as np
 import matplotlib.pyplot as plt
 import os
 import gc
@@ -216,7 +215,7 @@ def run_diagnostic_inspection(region="california", lat_step=0.5, lon_step=0.5,
     print(f"  Std Z range:  {z_vals.min():.2f} – {z_vals.max():.2f}")
     print(f"\n  Audit CSV: {audit_path}")
     print(f"  CV Pickle: {cv_path}")
-    print(f"PIPELINE COMPLETE.")
+    print("PIPELINE COMPLETE.")
 
 
 if __name__ == "__main__":

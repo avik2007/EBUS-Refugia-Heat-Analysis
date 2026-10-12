@@ -21,8 +21,6 @@ import sys
 import matplotlib
 matplotlib.use("Agg")  # non-interactive backend; safe for headless servers
 import matplotlib.pyplot as plt
-import matplotlib.cm as cm
-import numpy as np
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
 

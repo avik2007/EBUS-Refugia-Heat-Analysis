@@ -39,7 +39,6 @@ Run from ArgoEBUSCloud/:
 import os
 import gc
 import pandas as pd
-import numpy as np
 import matplotlib
 matplotlib.use('Agg')   # headless: no display needed
 import matplotlib.pyplot as plt
@@ -122,7 +121,7 @@ def run_rmsre_optimization(region="california", lat_step=0.5, lon_step=0.5,
         print(f"  {len(results_c0)} windows, median RMSRE={results_c0['rmsre'].median():.3%}")
     else:
         print(f"\nWARNING: C0 reference not found at {c0_csv}")
-        print(f"  Run 04_ae_testmatern_and_3dwindow.py first, or comparison table will lack C0.")
+        print("  Run 04_ae_testmatern_and_3dwindow.py first, or comparison table will lack C0.")
 
     # --- 4. LOAD OR RUN C1: min_bins=80 (skip sparse Jan window) ---
     # Loads from disk if the audit CSV already exists, avoiding re-running expensive
@@ -133,7 +132,7 @@ def run_rmsre_optimization(region="california", lat_step=0.5, lon_step=0.5,
         print(f"\nC1 loaded from disk: {c1_csv}")
     else:
         print(f"\n{'='*60}")
-        print(f"RUN C1: min_bins=80 — skip underdetermined sparse windows")
+        print("RUN C1: min_bins=80 — skip underdetermined sparse windows")
         print(f"{'='*60}")
         results_c1, _ = analyze_rolling_correlations(
             df=df,
@@ -158,7 +157,7 @@ def run_rmsre_optimization(region="california", lat_step=0.5, lon_step=0.5,
         print(f"\nC2 loaded from disk: {c2_csv}")
     else:
         print(f"\n{'='*60}")
-        print(f"RUN C2: window_size_days=45 — wider window to boost Jan obs count")
+        print("RUN C2: window_size_days=45 — wider window to boost Jan obs count")
         print(f"{'='*60}")
         results_c2, _ = analyze_rolling_correlations(
             df=df,
@@ -183,7 +182,7 @@ def run_rmsre_optimization(region="california", lat_step=0.5, lon_step=0.5,
         print(f"\nC3 loaded from disk: {c3_csv}")
     else:
         print(f"\n{'='*60}")
-        print(f"RUN C3: window_size_days=20 — shorter window to avoid eddy bridging")
+        print("RUN C3: window_size_days=20 — shorter window to avoid eddy bridging")
         print(f"{'='*60}")
         results_c3, _ = analyze_rolling_correlations(
             df=df,
@@ -208,7 +207,7 @@ def run_rmsre_optimization(region="california", lat_step=0.5, lon_step=0.5,
         print(f"\nC4 loaded from disk: {c4_csv}")
     else:
         print(f"\n{'='*60}")
-        print(f"RUN C4: noise_val=0.5 — higher initial noise floor for Cluster 2")
+        print("RUN C4: noise_val=0.5 — higher initial noise floor for Cluster 2")
         print(f"{'='*60}")
         results_c4, _ = analyze_rolling_correlations(
             df=df,
@@ -238,7 +237,7 @@ def run_rmsre_optimization(region="california", lat_step=0.5, lon_step=0.5,
     # constraining the time length scale to ≤30 days (physical realism) gives
     # stable scale_time_days without sacrificing RMSRE relative to C2.
     print(f"\n{'='*60}")
-    print(f"RUN C5: window=45, time_ls_bounds=(2,30) — tighter time bounds")
+    print("RUN C5: window=45, time_ls_bounds=(2,30) — tighter time bounds")
     print(f"{'='*60}")
     results_c5, _ = analyze_rolling_correlations(
         df=df,
@@ -317,17 +316,17 @@ def run_rmsre_optimization(region="california", lat_step=0.5, lon_step=0.5,
               f"{c1_r:>7.3%}{c1_flag} {c2_r:>8.3%} {med_z:>6.2f}")
 
     print(f"\n  * = Cluster 1 window (~day {C1_CENTER}) was skipped (min_bins raised);")
-    print(f"      value shown is nearest surviving window.")
-    print(f"\n  Decision guide:")
-    print(f"    Cluster 1: prefer C2 if Jan RMSRE improves without dropping the window.")
-    print(f"               Fall back to C1 (skip) if C2 worsens Cluster 2.")
-    print(f"    Cluster 2: prefer C4 if summer RMSRE drops (lowest-risk change).")
-    print(f"               Accept C3 if C4 fails. Mark irreducible if neither helps.")
+    print("      value shown is nearest surviving window.")
+    print("\n  Decision guide:")
+    print("    Cluster 1: prefer C2 if Jan RMSRE improves without dropping the window.")
+    print("               Fall back to C1 (skip) if C2 worsens Cluster 2.")
+    print("    Cluster 2: prefer C4 if summer RMSRE drops (lowest-risk change).")
+    print("               Accept C3 if C4 fails. Mark irreducible if neither helps.")
 
     # --- 9. MULTI-RUN RMSRE OVERLAY PLOT ---
     # Plots all five variants on the same axes so per-window differences are
     # visible at a glance. The two cluster bands are shaded to orient the viewer.
-    print(f"\nGenerating RMSRE overlay plot...")
+    print("\nGenerating RMSRE overlay plot...")
     fig, ax = plt.subplots(figsize=(15, 5))
 
     # Light shading for the two problem clusters so they stand out immediately.
@@ -373,16 +372,16 @@ def run_rmsre_optimization(region="california", lat_step=0.5, lon_step=0.5,
     # is immediately visible. The min_bins reference line is drawn at 10 (C0 default)
     # because this plot uses the C0 baseline (no windows were skipped there).
     if results_c0 is not None:
-        print(f"\nGenerating float coverage plot (C0 baseline)...")
+        print("\nGenerating float coverage plot (C0 baseline)...")
         cov_dir = os.path.join(log_root, variant_c0)
         plot_float_coverage(results_c0, min_bins_threshold=10,
                             save_dir=cov_dir, run_id=variant_c0)
         plt.close('all')
         gc.collect()
     else:
-        print(f"\nFloat coverage plot skipped (C0 not available).")
+        print("\nFloat coverage plot skipped (C0 not available).")
 
-    print(f"\nPIPELINE COMPLETE — 05_ae_rmsre_optimization")
+    print("\nPIPELINE COMPLETE — 05_ae_rmsre_optimization")
     print(f"  Audit CSVs and physics PNGs in: {log_root}")
     print(f"  Overlay plot: {overlay_path}")
 

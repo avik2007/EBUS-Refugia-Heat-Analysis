@@ -30,13 +30,12 @@ This script performs the cross-layer vertical delta audit:
 """
 
 import os
-import sys
 import numpy as np
 import pandas as pd
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from datetime import date, timedelta
+from datetime import date
 
 # Epoch used by the ArgoEBUS pipeline (days since 1999-01-01)
 TIME_EPOCH = date(1999, 1, 1)

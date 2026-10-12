@@ -38,7 +38,6 @@ Run from ArgoEBUSCloud/:
 import os
 import gc
 import pandas as pd
-import numpy as np
 import matplotlib
 matplotlib.use('Agg')   # headless: no display needed
 import matplotlib.pyplot as plt
@@ -101,7 +100,7 @@ def run_matern_comparison(region="california", lat_step=0.5, lon_step=0.5,
     # --- 3A. RUN A: 2D RBF BASELINE ---
     # Identical parameters to script 03 so results are directly comparable.
     print(f"\n{'='*60}")
-    print(f"RUN A: 2D RBF (baseline, matches 03_ae_inspect_data.py)")
+    print("RUN A: 2D RBF (baseline, matches 03_ae_inspect_data.py)")
     print(f"{'='*60}")
     results_2d, cv_2d = analyze_rolling_correlations(
         df=df,
@@ -149,7 +148,7 @@ def run_matern_comparison(region="california", lat_step=0.5, lon_step=0.5,
 
     # --- 3B. RUN B: 3D MATERN(nu=0.5) ---
     print(f"\n{'='*60}")
-    print(f"RUN B: 3D Matern(nu=0.5) — Exponential kernel with time dimension")
+    print("RUN B: 3D Matern(nu=0.5) — Exponential kernel with time dimension")
     print(f"{'='*60}")
     results_3d, cv_3d = analyze_rolling_correlations(
         df=df,
@@ -212,15 +211,15 @@ def run_matern_comparison(region="california", lat_step=0.5, lon_step=0.5,
     target = 0.05
     won_2d = (results_2d['rmsre'].dropna() <= target).mean() * 100
     won_3d = (results_3d['rmsre'].dropna() <= target).mean() * 100
-    print(f"\n  Windows meeting RMSRE < 5% target:")
+    print("\n  Windows meeting RMSRE < 5% target:")
     print(f"    2D RBF:       {won_2d:.0f}%")
     print(f"    3D Matern0.5: {won_3d:.0f}%")
 
-    print(f"\nPIPELINE COMPLETE")
+    print("\nPIPELINE COMPLETE")
     print(f"  2D baseline : {dir_2d}")
     print(f"  3D matern   : {dir_3d}")
-    print(f"  To regenerate physics PNGs without re-running:"
-          f" python 04b_ae_plot_matern_physics.py")
+    print("  To regenerate physics PNGs without re-running:"
+          " python 04b_ae_plot_matern_physics.py")
 
 
 if __name__ == "__main__":

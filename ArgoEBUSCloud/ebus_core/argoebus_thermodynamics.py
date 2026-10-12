@@ -7,14 +7,9 @@
 # 3. estimate_ohc_from_raw_bins()
 
 import numpy as np
-import os
 import pandas as pd
 import xarray as xr
-import matplotlib.pyplot as plt
-import cartopy.crs as ccrs
-import cartopy.feature as cfeature
 import gsw
-from datetime import datetime
 
 
 # =============================================================================

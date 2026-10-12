@@ -15,16 +15,11 @@ import xarray as xr
 import matplotlib.pyplot as plt
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
-import scipy.stats as stats
 from sklearn.model_selection import KFold, LeaveOneGroupOut
 from sklearn.preprocessing import StandardScaler
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel, Matern
 from sklearn.metrics.pairwise import haversine_distances
-from sklearn.model_selection import KFold, LeaveOneGroupOut
-from sklearn.preprocessing import StandardScaler
-from sklearn.gaussian_process import GaussianProcessRegressor
-from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel, Matern
 from sklearn.model_selection import train_test_split
 from sklearn.exceptions import ConvergenceWarning
 import warnings
@@ -558,7 +553,7 @@ def generalized_cross_validation(
         
         print(f"      ✅ LEARNED HYPERPARAMETERS (Avg of {tune_iterations} runs):")
         print(f"         Noise (Uncertainty): ±{phys_noise_sigma:.3f} (physical units)")
-        print(f"         Correlation Lengths:")
+        print("         Correlation Lengths:")
         
         for i, col in enumerate(feature_cols):
             val = phys_ls[i]
@@ -574,7 +569,7 @@ def generalized_cross_validation(
                 print(f"           - {col}: {val:.3f} (unknown units)")
     else:
         # [CHANGED]: Updated print statement to show the User's Physical Inputs, not the Scaled Internals
-        print(f"   🔧 Manual Mode: Using Fixed Physical Parameters:")
+        print("   🔧 Manual Mode: Using Fixed Physical Parameters:")
         print(f"      - Length Scales: {length_scale_val}")
         print(f"      - Noise Variance: {noise_val}")
 
@@ -1416,7 +1411,7 @@ def analyze_rolling_correlations(
     #from sklearn.gaussian_process import GaussianProcessRegressor
     #from sklearn.gaussian_process.kernels import RBF, WhiteKernel, ConstantKernel
 
-    print(f"🕵️ STARTING ROLLING ANALYSIS")
+    print("🕵️ STARTING ROLLING ANALYSIS")
     print(f"   Window: {window_size_days}d | Step: {step_size_days}d | Validation: {k_fold_data_percent}%")
     print(f"   Targets: RMSRE < {target_rmsre} | Std Z in {target_z_bounds}")
     
@@ -1839,7 +1834,7 @@ def plot_kriging_snapshot(
     best_params = results_df.loc[closest_idx]
     
     center_val = best_params['window_center']
-    print(f"🎨 PLOTTING SNAPSHOT")
+    print("🎨 PLOTTING SNAPSHOT")
     print(f"   Target Date: {target_date}")
     print(f"   Using Tuned Window: {center_val:.1f} (Diff: {time_diffs.min():.1f} days)")
     

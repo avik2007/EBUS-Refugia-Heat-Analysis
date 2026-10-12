@@ -1,7 +1,4 @@
 import pandas as pd
-import numpy as np
-import os
-import sys
 from ebus_core.ae_utils import get_ae_config
 
 def diagnose_density(region="california", lat_step=0.5, lon_step=0.5, time_step=10.0, depth_range=(0, 100)):

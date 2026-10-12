@@ -555,7 +555,6 @@ def test_derive_run_id_for_ingestion():
     )
 
 
-import datetime as _dt_mod  # avoid shadowing dt alias already in scope
 
 from ebus_core.runner import build_manifest
 
@@ -624,8 +623,6 @@ def test_build_manifest_ingestion_config():
     assert m["inputs"]["erddap_dataset_id"] == "ArgoFloats"
 
 
-import importlib
-from unittest import mock
 
 from ebus_core.runner import run_analysis
 
@@ -633,7 +630,6 @@ from ebus_core.runner import run_analysis
 def test_run_analysis_dispatches_to_existing_function(tmp_path, monkeypatch):
     """run_analysis must call _call_run_diagnostic_inspection with config-derived kwargs."""
     # Override outputs to tmp_path so we don't pollute AEResults/
-    import copy
     kwargs = _valid_analysis_kwargs()
     kwargs["outputs"] = {
         "aelogs_dir": str(tmp_path / "aelogs"),
@@ -1203,11 +1199,7 @@ def test_cli_show_prints_manifest_json(tmp_path):
 # Phase 4: legacy_backfill schema + backfill script round-trip
 # ---------------------------------------------------------------------------
 
-import csv
-import os
 
-from ebus_core.config_schema import load_config
-from ebus_core.runner import derive_run_id
 
 
 def test_legacy_backfill_marker_permits_null_provenance():

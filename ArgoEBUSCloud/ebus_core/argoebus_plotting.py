@@ -1,22 +1,12 @@
 # cloud plotting file for argo ebus analysis
 import numpy as np
 import pandas as pd
-import xarray as xr
-from sklearn.model_selection import KFold, LeaveOneGroupOut
 from sklearn.preprocessing import StandardScaler
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel
-from sklearn.metrics.pairwise import haversine_distances
-from sklearn.model_selection import KFold, LeaveOneGroupOut
-from sklearn.preprocessing import StandardScaler
-from sklearn.gaussian_process import GaussianProcessRegressor
-from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel
-from sklearn.model_selection import train_test_split
-import warnings
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
 import matplotlib.pyplot as plt
-import matplotlib.dates as mdates
 import scipy.stats as stats
 
 
@@ -72,7 +62,7 @@ def plot_kriging_snapshot(
     best_params = results_df.loc[closest_idx]
     
     center_val = best_params['window_center']
-    print(f"🎨 PLOTTING SNAPSHOT")
+    print("🎨 PLOTTING SNAPSHOT")
     print(f"   Target Date: {target_date}")
     print(f"   Using Tuned Window: {center_val:.1f} (Diff: {time_diffs.min():.1f} days)")
     
@@ -182,9 +172,9 @@ def plot_kriging_snapshot(
     ax2.gridlines(draw_labels=True, linestyle='--')
     
     mesh2 = ax2.pcolormesh(LON, LAT, y_std, transform=ccrs.PlateCarree(), cmap='Reds', shading='auto', vmin=0)
-    plt.colorbar(mesh2, ax=ax2, label=f"Uncertainty (1$\sigma$)")
+    plt.colorbar(mesh2, ax=ax2, label="Uncertainty (1$\sigma$)")
     ax2.scatter(df_window[feature_cols[1]], df_window[feature_cols[0]], c='green', s=15, marker='o', alpha=0.3)
-    ax2.set_title(f"Uncertainty Map")
+    ax2.set_title("Uncertainty Map")
     
     plt.show()
 

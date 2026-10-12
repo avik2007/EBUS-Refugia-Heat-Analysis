@@ -19,7 +19,7 @@ from ebus_core.ae_utils import fmt_dec, get_ebus_registry
 from ebus_core.config_schema import AnalysisConfig, IngestionConfig, ProfilePullConfig
 from ebus_core.profile_pull import request_columns
 from ebus_core.manifest import (
-    ManifestCollisionError, append_registry, canonical_config_dict,
+    append_registry, canonical_config_dict,
     capture_code, capture_env, capture_host, check_collision, config_hash,
     write_manifest,
 )

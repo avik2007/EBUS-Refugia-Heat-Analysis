@@ -41,7 +41,6 @@ import cartopy.feature as cfeature
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ebus_core.ae_utils import (
-    get_ebus_registry,
     get_project_paths,
     ensure_ae_dirs,
     get_float_history,

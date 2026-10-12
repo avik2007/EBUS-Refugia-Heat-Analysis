@@ -23,6 +23,12 @@
 - **Step 2 DONE (notebook syntax):** nb1 cell 12 dedented to column 0 (was 3-space prefix + one 4-space comment), loop body 4 spaces;
   nb2 cell 13 stray trailing `"` removed from `plt.title(...)`. Evidence: ruff 0 SyntaxError, `json.load` OK on both.
   Total hits 259 -> 245: the nb2 parse error had hidden 13 hits in cells 13-15; they surface now and go to Steps 3-5.
+  Commit bd9701a.
+- **Step 3 DONE (.py autofix):** `ruff check --fix` (safe fixes only, `*.ipynb` excluded): 120 fixed in 23 tracked files (F401, F541, F811), 42 .py hits left for Steps 5-6.
+  Pre-check: all 28 hit files are git-tracked (ruff also respects .gitignore). Hand review of removed imports: no `import *`; only module aliases
+  in repo are `ag` (ArgoGPR) and `ahdc` (Collater), and neither reaches a removed name; `ManifestCollisionError` is imported from `manifest` everywhere else.
+  Evidence: py_compile OK on 23 files; ebus_core + ArgoGPR import OK; pytest 142 passed. `ArgoHeatContentDataCollater` does not import in
+  `ebus-cloud-env` (no `argopy`, same at the tag) but imports OK in the `oceanography` env.
 
 ---
 

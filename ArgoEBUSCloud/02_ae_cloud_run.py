@@ -12,9 +12,7 @@ import coiled
 import dask.dataframe as dd
 from dask.distributed import Client
 import pandas as pd
-import warnings
 import gsw
-import os
 
 # Import your custom ocean physics and regional utilities
 from ebus_core.argoebus_thermodynamics import estimate_ohc_from_raw_bins
@@ -141,7 +139,7 @@ def run_cloud_pipeline(region="california", lat_step=0.5, lon_step=0.5, time_ste
         )
 
         # --- 6. EXECUTION ---
-        print(f"\n💾 Step 5: Computing and Saving to Data Lake...")
+        print("\n💾 Step 5: Computing and Saving to Data Lake...")
         ddf_binned.to_parquet(output_s3, write_index=False)
         print(f"\n🎉 SUCCESS! File saved as: {config['run_id']}.parquet")
 

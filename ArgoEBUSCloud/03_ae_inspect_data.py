@@ -9,7 +9,6 @@ VERSION 4.1: The Response Layer Diagnostic (0-100m)
 """
 
 import pandas as pd
-import numpy as np
 import matplotlib.pyplot as plt
 import os
 import gc
@@ -49,7 +48,7 @@ def run_diagnostic_inspection(region="california", lat_step=0.5, lon_step=0.5,
 
     # --- 2. ROLLING PHYSICS ANALYSIS ---
     # We use a 30d window to capture the 'fast' response layer physics
-    print(f"🧮 Engaging Physics Engine (Window: 30d, Step: 15d)...")
+    print("🧮 Engaging Physics Engine (Window: 30d, Step: 15d)...")
     results_df, cv_details = analyze_rolling_correlations(
         df=df,
         feature_cols=['lat_bin', 'lon_bin'],
@@ -127,7 +126,7 @@ def run_diagnostic_inspection(region="california", lat_step=0.5, lon_step=0.5,
     plot_physics_history(results_df, cv_details=None, time_unit='days',
                          save_dir=data_out_dir, run_id=config['run_id'])
 
-    print(f"\n📊 DATA REGISTRY UPDATED")
+    print("\n📊 DATA REGISTRY UPDATED")
     print(f"   Audit CSV: {audit_path}")
     print(f"   CV Pickle: {cv_path}")
     print(f"🚀 PIPELINE COMPLETE for {config['run_id']}")

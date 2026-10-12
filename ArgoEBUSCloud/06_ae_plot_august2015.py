@@ -25,7 +25,7 @@ import pandas as pd
 import matplotlib
 matplotlib.use('Agg')   # Non-interactive backend; safe for script execution
 import matplotlib.pyplot as plt
-from datetime import date, timedelta
+from datetime import date
 
 # Ensure we can import ebus_core from within ArgoEBUSCloud/
 import sys
