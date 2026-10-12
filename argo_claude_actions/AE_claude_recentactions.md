@@ -19,6 +19,10 @@
   `03_ae_inspect_data.py:128` `run_id=config['run_id']`. nb4: Claude's first claim that cell 3 defines `df_argo_january/february` was WRONG
   (cell 3 is commented out too; a substring check matched the commented line). User re-decided: cells 8-10 repointed to `df_argo_shallow`.
   Evidence: ruff F821 0 hits (only Step-2 SyntaxErrors left); import smoke resolves `ConvergenceWarning`/`stats.norm` in all 3 modules; pytest 142 passed.
+  Commit f6a955c.
+- **Step 2 DONE (notebook syntax):** nb1 cell 12 dedented to column 0 (was 3-space prefix + one 4-space comment), loop body 4 spaces;
+  nb2 cell 13 stray trailing `"` removed from `plt.title(...)`. Evidence: ruff 0 SyntaxError, `json.load` OK on both.
+  Total hits 259 -> 245: the nb2 parse error had hidden 13 hits in cells 13-15; they surface now and go to Steps 3-5.
 
 ---
 
