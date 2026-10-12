@@ -1366,7 +1366,7 @@ def plot_kriging_snapshot(df_raw,
     ax2.gridlines(draw_labels=True, linestyle='--')
     
     mesh2 = ax2.pcolormesh(LON, LAT, y_std, transform=ccrs.PlateCarree(), cmap='Reds', shading='auto', vmin=0)
-    plt.colorbar(mesh2, ax=ax2, label="Uncertainty (1$\sigma$)")
+    plt.colorbar(mesh2, ax=ax2, label=r"Uncertainty (1$\sigma$)")
     ax2.scatter(df_window[feature_cols[1]], df_window[feature_cols[0]], c='green', s=15, marker='o', alpha=0.3)
     ax2.set_title("Uncertainty Map")
     

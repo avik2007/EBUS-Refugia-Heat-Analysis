@@ -252,7 +252,7 @@ def generate_vertical_delta_plots(layer_data, merged_df, layer_configs, output_d
         ax_a.plot(df['date'], df['anisotropy_ratio'], marker='o', markersize=3.5, 
                   label=cfg['title'], color=cfg['color'], linewidth=1.6)
     ax_a.axhline(1.0, color='black', linestyle='--', linewidth=1.0, alpha=0.7)
-    ax_a.set_ylabel("Anisotropy Ratio ($\ell_{lat} / \ell_{lon}$)", fontsize=10, fontweight='bold')
+    ax_a.set_ylabel(r"Anisotropy Ratio ($\ell_{lat} / \ell_{lon}$)", fontsize=10, fontweight='bold')
     ax_a.set_title("(A) Spatial Anisotropy (Undercurrent vs Baseline)", fontsize=11, fontweight='bold')
     ax_a.grid(True, linestyle=':', alpha=0.5)
     ax_a.legend(loc='upper right', fontsize=9)
@@ -290,9 +290,9 @@ def generate_vertical_delta_plots(layer_data, merged_df, layer_configs, output_d
         cfg = layer_configs[key]
         ax_d.plot(df['date'], df['std_z'], marker='d', markersize=3.5, 
                   label=cfg['title'], color=cfg['color'], linewidth=1.6)
-    ax_d.axhline(1.0, color='black', linestyle='--', linewidth=1.2, label='Ideal $\sigma_z = 1.0$')
+    ax_d.axhline(1.0, color='black', linestyle='--', linewidth=1.2, label=r'Ideal $\sigma_z = 1.0$')
     ax_d.axhspan(0.9, 1.1, color='gray', alpha=0.15, label='Target Bounds [0.9, 1.1]')
-    ax_d.set_ylabel("Std Z-Score ($\sigma_z$)", fontsize=10, fontweight='bold')
+    ax_d.set_ylabel(r"Std Z-Score ($\sigma_z$)", fontsize=10, fontweight='bold')
     ax_d.set_xlabel("Date (2015)", fontsize=10, fontweight='bold')
     ax_d.set_title("(D) Uncertainty Calibration (Gibbs Stabilization)", fontsize=11, fontweight='bold')
     ax_d.grid(True, linestyle=':', alpha=0.5)

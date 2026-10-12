@@ -40,6 +40,10 @@
   (gp_physics 3 pilot-section imports, test_mlops_foundation 21), same form as `aebus_cli.py:27`. F841: removed `n_bins` (+ its comment;
   `08_ae_diagnose_density.py`, was computed but never reported), `phys_scale_y` (gp_physics:784, ArgoGPR:401; real uses elsewhere keep their own assignment).
   Evidence: `ruff check` (default rules, whole repo) **All checks passed!**; py_compile OK; imports OK; pytest 142 passed.
+  Commit 134ce90.
+- **Step 6 DONE (W605):** 9 invalid escapes in 8 matplotlib LaTeX labels (`$\sigma$`, `$\ell$`) -> `r"..."` / `rf"..."` (gp_physics, plotting, ArgoGPR,
+  vertical_delta_analysis, nb3). The `--diff` preview showed no other escapes in those strings, so the label text is unchanged.
+  Evidence: ruff defaults + W605 **All checks passed!**; compile with `-W error::SyntaxWarning` OK; nb3 json OK; pytest 142 passed.
 
 ---
 

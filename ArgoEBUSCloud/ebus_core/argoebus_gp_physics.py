@@ -1977,7 +1977,7 @@ def plot_kriging_snapshot(
     mesh2 = ax2.pcolormesh(LON, LAT, y_std, transform=ccrs.PlateCarree(), cmap='Reds', shading='auto', vmin=0)
     # Uncertainty is the GP posterior std dev in the same physical units as the
     # predicted field (inverse-transformed from scaled space), so the unit label matches.
-    plt.colorbar(mesh2, ax=ax2, label=f"1$\sigma$ Uncertainty ({units_label})")
+    plt.colorbar(mesh2, ax=ax2, label=rf"1$\sigma$ Uncertainty ({units_label})")
     ax2.scatter(df_window[feature_cols[1]], df_window[feature_cols[0]], c='green', s=15, marker='o', alpha=0.3)
     ax2.set_title(f"Uncertainty: {window_label}")
 
