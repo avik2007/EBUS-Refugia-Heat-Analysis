@@ -1,6 +1,6 @@
 # [e4b07a2] Repo-wide lint fixes (ruff default rules + W605) with full docs on touched functions
 
-**Status:** DRAFT, awaiting user approval (2026-10-12). No lint edit is made before approval.
+**Status:** APPROVED by user 2026-10-12 (incl. Step 7 choices: inline comments only on changed lines; module docstrings on the 7 files). Executing.
 **Branch:** stay on `feat/rossby_deform_radius_gp` (no new branch: hard stop).
 **Rollback point:** checkpoint commit + local tag `pre-lint-2026-10-12` (Step 0).
 
@@ -33,7 +33,7 @@ Some hits are **real runtime bugs** (F821 `NameError` when the line runs):
 | W605 | Include (9 hits), separate commit |
 | Checkpoint | Commit 8 dirty tracked docs + this plan, local tag; untracked skills/ae_plans/other plans untouched; nothing pushed |
 | Docs rule | Full docstring + type hints on **all** touched functions lacking them (19 after W605) |
-| nb4 F821 | Uncomment the 2 defs in cell 4 |
+| nb4 F821 | ~~Uncomment cell-4 defs~~ (cell 3 month split is also commented out; Claude misread) -> repoint cells 8-10 to `df_argo_shallow` (user, 2026-10-12) |
 | Ruff config | Not now; fold into Docker + uv |
 
 ## Steps (one commit per step = one revert point)
@@ -45,7 +45,7 @@ Each step: announce, execute, verify, append to `AE_claude_recentactions.md`, up
 2. `git add` the 8 modified tracked docs + this plan file. Commit `chore: checkpoint before repo-wide lint fixes [e4b07a2]`.
 3. `git tag pre-lint-2026-10-12`.
 4. Baseline (read-only, results recorded in recentactions): full ruff output saved to scratchpad `ruff_baseline.txt`;
-   `cd ArgoEBUSCloud && conda run -n ebus-cloud-env python -m pytest -q` pass/fail counts.
+   `conda run -n ebus-cloud-env python -m pytest ArgoEBUSCloud -q` **from repo root** (CLI tests use root-relative paths; from `ArgoEBUSCloud/` 7 CLI tests fail spuriously).
 
 ### Step 1: F821 real bugs (commit `fix: undefined names (F821) in ebus_core, 03 script, ArgoGPR, nb4`)
 - `argoebus_gp_physics.py`: add `from sklearn.exceptions import ConvergenceWarning` beside `import warnings` (line 29).
@@ -53,7 +53,7 @@ Each step: announce, execute, verify, append to `AE_claude_recentactions.md`, up
 - `argoebus_plotting.py`, `ArgoGPR.py`: add `import scipy.stats as stats` (same alias as gp_physics:18).
 - `ArgoGPR.py`: add `ConvergenceWarning` import.
 - `03_ae_inspect_data.py:128`: `run_id=run_id` -> `run_id=config['run_id']`.
-- nb4 cell 4: uncomment `df_argo_january_shallow = ...` and `df_argo_february_shallow = ...`.
+- nb4 cells 8, 9, 10: `df_argo_{january,february}_shallow` -> `df_argo_shallow` (source only; saved NameError output in cell 8 left as is).
 - Verify: `ruff --select F821` 0 hits. Import smoke: `g.ConvergenceWarning` and `plotting.stats.norm` resolve.
 
 ### Step 2: notebook syntax errors (commit `fix: notebook syntax errors in nb1 cell 12, nb2 cell 13`)
@@ -106,7 +106,7 @@ Pipeline signature contract `(region, lat_step, lon_step, time_step, depth_range
 1. `uvx ruff@0.6.9 check $EXCL --extend-select W605 .` -> `All checks passed!`
 2. `conda run -n ebus-cloud-env python -m py_compile` on every changed .py file.
 3. Import smoke (from `ArgoEBUSCloud/`): `ebus_core.argoebus_gp_physics`, `argoebus_plotting`, `argoebus_thermodynamics`, `runner`; and from the root, `ArgoGPR`.
-4. `pytest -q` in `ArgoEBUSCloud/` with the same pass/fail set as the Step 0 baseline.
+4. `pytest ArgoEBUSCloud -q` from repo root: 142 passed (Step 0.4 baseline).
 5. Notebooks: `json.load` OK; `git diff` shows only `source` changes.
 6. `git log --oneline pre-lint-2026-10-12..HEAD` shows 7 commits (Steps 1-7).
 

@@ -11,6 +11,14 @@
 - User decisions: scope D (everything), include W605, full docs on 19 touched functions, nb4 = uncomment cell-4 defs, no ruff config (Docker + uv).
 - Plan: `.claude/plans/before-you-dive-into-concurrent-robin.md` (DRAFT, awaiting approval). Checkpoint commit + tag `pre-lint-2026-10-12` made at user request
   (includes last session's uncommitted docs: CONTEXT, GEMINI, file structure, claude + gemini action files).
+- Plan APPROVED by user 2026-10-12. Step 0.4 baseline: ruff 259 hits (250 + 9 W605), saved to scratchpad `ruff_baseline.txt`;
+  pytest **142 passed** when run from repo root (`pytest ArgoEBUSCloud -q`). From inside `ArgoEBUSCloud/` 7 CLI tests fail: they call
+  `ArgoEBUSCloud/aebus_cli.py` root-relative (`test_mlops_foundation.py:1091`). Not a code bug; plan updated to run pytest from root.
+- **Step 1 DONE (F821):** `from sklearn.exceptions import ConvergenceWarning` added to `argoebus_gp_physics.py` + `ArgoGPR.py`; `import scipy.stats as stats`
+  added to `argoebus_plotting.py` + `ArgoGPR.py`; `raiseKeyError(` -> `raise KeyError(` (gp_physics:1886, plotting:119, ArgoGPR:1302);
+  `03_ae_inspect_data.py:128` `run_id=config['run_id']`. nb4: Claude's first claim that cell 3 defines `df_argo_january/february` was WRONG
+  (cell 3 is commented out too; a substring check matched the commented line). User re-decided: cells 8-10 repointed to `df_argo_shallow`.
+  Evidence: ruff F821 0 hits (only Step-2 SyntaxErrors left); import smoke resolves `ConvergenceWarning`/`stats.norm` in all 3 modules; pytest 142 passed.
 
 ---
 

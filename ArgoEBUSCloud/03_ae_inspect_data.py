@@ -125,7 +125,7 @@ def run_diagnostic_inspection(region="california", lat_step=0.5, lon_step=0.5,
 
     # Save 4 individual physics history PNGs co-located with the audit CSV.
     plot_physics_history(results_df, cv_details=None, time_unit='days',
-                         save_dir=data_out_dir, run_id=run_id)
+                         save_dir=data_out_dir, run_id=config['run_id'])
 
     print(f"\n📊 DATA REGISTRY UPDATED")
     print(f"   Audit CSV: {audit_path}")

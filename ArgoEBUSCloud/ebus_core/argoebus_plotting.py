@@ -17,6 +17,7 @@ import cartopy.crs as ccrs
 import cartopy.feature as cfeature
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
+import scipy.stats as stats
 
 
 def plot_kriging_snapshot(
@@ -115,7 +116,7 @@ def plot_kriging_snapshot(
     for i, col in enumerate(feature_cols):
         scale_col_name = f'scale_{col}'
         if scale_col_name not in best_params:
-            raiseKeyError(f"results_df is missing '{scale_col_name}'. Check your feature_cols.")
+            raise KeyError(f"results_df is missing '{scale_col_name}'. Check your feature_cols.")
             
         phys_val = best_params[scale_col_name]
         data_std = scaler_X.scale_[i]
