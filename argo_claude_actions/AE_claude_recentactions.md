@@ -2,6 +2,62 @@
 
 ---
 
+## 2026-10-26 — [98b22bd] c1 over 0-1000 dbar (plan `.claude/plans/rossby-c1-0-1000-plan.md`, approved 2026-10-26)
+
+- Decisions (user): D1 = (a) 0-1000 dbar; negative N^2 KEPT + diagnostics (lesson #11 after user correction); Step 2b manual review of module + tests;
+  Antigravity literature checks [7b1e4c8] become #1 once this plan finishes.
+- Pre-plan facts (read-only): 2,170 profiles; 2,009 reach >= 990 dbar, 1,792 >= 1000, 710 >= 1990. Scratch `neg_n2_check.py`: eigh(B=diag(N^2), A=-D2) gives
+  constant-N c1/c2 1.5916/0.7958 vs exact 1.5915/0.7958; 40 m unstable band: c1 1.5901 kept vs 1.5905 clipped.
+- Step 0 DONE: todo reordered ([98b22bd] top, [7b1e4c8] next, Docker + uv after), plan marked approved.
+- Step 1 DONE: `ArgoEBUSCloud/test_baroclinic_modes.py` written (10 tests: constant N modes 1-2, exponential N^2 vs exact Bessel root on uniform
+  and Argo-like uneven levels, no-clip regrid, negative band kept, diagnostics hand-computed + all-stable, table reach/Rd/columns, inversion recorded).
+  T3 uses exponential N^2 (exact Bessel solution) instead of constant N, which would pass the uneven-grid check trivially. Evidence: collection fails
+  with `ModuleNotFoundError: ebus_core.baroclinic_modes` (expected before Step 2).
+- Step 2 DONE: `ArgoEBUSCloud/ebus_core/baroclinic_modes.py` written (n2_on_uniform_grid, baroclinic_speeds, c1_wkb, negative_n2_diagnostics,
+  profile_c1_table). Evidence: 10/10 new tests pass; full suite 152 passed (142 + 10); ruff 0.6.9 clean; ast check: every function has docstring + hints.
+  Margins (scratch `c1_numbers.py`): constant N c1 1.5916 vs 1.5915, c2 0.7958 vs 0.7958; exponential N^2 eig 1.2396 vs Bessel 1.2396; regridded from
+  Argo-like levels 1.2399 (+0.024%); WKB 1.1687 = closed form, WKB/exact 0.943 (WKB 5.7% LOW here; relevant to M3, Chelton's "+6.5%").
+  Deviation from plan text: `baroclinic_speeds` default n_modes = 1 (plan said 2; table needs only c1; tests pass n_modes=2 explicitly); grid arg named `depth`.
+- UNEXPECTED (reported to user at Step 2b, not changed): dense `scipy.linalg.eigh(B, A, subset_by_index)` takes ~1.1 s per 0-1000 m solve, 2.8 s at
+  0-2000 m (16 cores, no thread env vars set). Scratch `solver_bench.py`: sparse `eigsh(B, k, M=A, which='LA')` gives the same c1/c2 (max rel diff 4e-14 /
+  7.5e-14) in 2.7 / 3.0 ms. Swap awaits user OK.
+- User (2026-10-26): add sparse as an ALTERNATIVE (keep dense), test it, save results; user reviews both. Plan Step 2a added.
+- Step 2a tests DONE: known-answer tests parametrized over solver dense/sparse; new: dense-vs-sparse agreement (indefinite N^2, 1000 + 2000 m,
+  rtol 1e-8), unknown solver -> ValueError, table sparse == dense. Evidence: 14 failed (TypeError: unexpected kwarg 'solver'), 5 passed (expected).
+- Step 2a code DONE: `baroclinic_speeds(..., solver="dense"|"sparse")` (default dense; sparse = eigsh which="LA", M=A; unknown -> ValueError; results
+  sorted fastest-first for both), `profile_c1_table(..., solver=...)` passes it through. Evidence: 19/19 new tests pass; full suite 161 passed (142 + 19);
+  ruff clean; ast docstring/hint check clean on module, tests, review script.
+- Results saved: `AEResults/aelogs/c1_solver_review_2026-10-26/` (gitignored): README.md, pytest outputs, `compare_c1_solvers.py`, solver_comparison.csv/.txt.
+  Dense vs sparse rel diff <= 6e-14 on all 5 cases; dense 0.94-0.99 s (1000 m) / 2.4 s (2000 m) vs sparse 2.4-2.7 ms.
+- User: "if the tests are that close, default to sparse." DONE: default solver = "sparse" in `baroclinic_speeds` + `profile_c1_table`; test
+  `test_default_solver_is_sparse` written first (failed: AssertionError baroclinic_speeds), then passes. Evidence: 20/20; full suite 162 passed; ruff clean;
+  ast check clean; review folder pytest outputs + README refreshed.
+- NOW AT STEP 2b: waiting on user's manual review of both versions. No driver, no real-data run.
+- User asked what "driver and real 2015 run" meant: plan Step 3 (`compute_profile_c1.py` on 2015 profiles.parquet), not a second review. Blocked
+  only by Step 2b.
+- End of day: user asked to log + commit. Fresh evidence before commit: 20/20 new tests, full suite 162 passed, ruff clean. Committed module,
+  tests, plan and logs on feat/rossby_deform_radius_gp; not pushed. Other untracked files (old plans, skills, ae_plans/) left out.
+
+---
+
+## 2026-10-26 — [7b66a68] AGU26 poster CANCELLED (user: can't present)
+
+- Todo item [7b66a68] removed. Plan files kept, not deleted: `.claude/plans/if-i-wanted-to-velvet-deer.md`, `ae_plans/2026-10-15_agu2026_poster_story_and_work_plan.md`.
+- Its code findings still stand and are not AGU-specific (see [00b7c86] below): snapshot PNGs are a 2D RBF proxy, `auto_calibrate` tunes Std-Z on the test split, no LOFO in the 3D path.
+- Docker + uv migration restored to PRIORITY 1 (it was bumped to 2 only by [7b66a68]).
+- New todo [5890881]: future data sources = Argo + OISST + CUGN hybrid; user to look into other sources.
+
+---
+
+## 2026-10-15 — [00b7c86] AGU26 story outline + work plan written (planning only, no code)
+
+- User asked what story to tell at AGU26. Outline agreed over 3 rounds: GPR on Argo, Blob case study, three layers, Matern -> Gibbs -> Rossby as kernel attempts.
+- Work plan written: `.claude/plans/if-i-wanted-to-velvet-deer.md`, copy at `ae_plans/2026-10-15_agu2026_poster_story_and_work_plan.md`. Todo top item [7b66a68].
+- Verified while scoping: 2010-2020 Gibbs audits give median RMSRE 4.2/3.2/2.3% and Std-Z 0.97/0.96/0.92 (Skin/Source/Bg, 378 windows each); anisotropy pinned at its 1.0 lower bound in 59/33/46% of windows.
+- Found: `plot_kriging_snapshot` maps are a 2D RBF proxy, not the fitted 3D posterior; `auto_calibrate` tunes noise on the test split, so Std-Z is not independent; `cv_details` pickles are empty; snapshot colorbar says J/m^2 but `ohc_per_m` is J/m^3; per-bin float ID is `first` (LOFO grouping approximate).
+
+---
+
 ## 2026-10-12 — [4b72c17] Lint-sweep leftovers resolved (user decisions)
 
 - `ebus_core/argoebus_plotting.py` (unused duplicate): user said leave it. No change.

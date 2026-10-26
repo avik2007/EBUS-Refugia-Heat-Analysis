@@ -123,6 +123,8 @@ Key directories:
 
 **Verify definitions by parsing**: use `ast` or ruff (F821/F841), not grep alone. Text search matches commented-out code. Verify every fact behind an option before offering it to the user (lesson #10).
 
+**Never clip or drop anomalous physical values by default** (e.g. negative N²): keep them in the math when it allows, record diagnostics, and offer any clip as a user tradeoff (lesson #11).
+
 **`AEResults/` is at `ArgoEBUSAnalysis/`**, not inside `ArgoEBUSCloud/`. Paths must traverse up: `os.path.join(base_dir, "..", "AEResults", ...)`.
 
 <!-- code-review-graph MCP tools -->

@@ -1,4 +1,17 @@
-## 2026-10-07 — [PRIORITY 1, user 2026-10-08] Migrate env management to Docker + uv; remove conda  (NOT STARTED, NOT APPROVED, needs brainstorm + detailed plan)
+## 2026-10-26 — [98b22bd] [IN PROGRESS, plan APPROVED 2026-10-26] Per-profile c1 over 0-1000 dbar (Rossby step 4, D1 = a)
+**Plan: `.claude/plans/rossby-c1-0-1000-plan.md`.** Negative N^2 kept (not clipped) + per-profile diagnostics. Hard stop at Step 2b: user manually reviews
+`ebus_core/baroclinic_modes.py` + `test_baroclinic_modes.py` before any driver / real-data run. Steps done are logged in recentactions; this entry shrinks as they finish.
+**Status 2026-10-26 end of day:** Steps 0, 1, 2, 2a DONE and committed (default solver = sparse; 20 tests; full suite 162). NOW AT Step 2b: user reviews both
+files (both solvers; saved evidence in `AEResults/aelogs/c1_solver_review_2026-10-26/`). REMAINING after user says review is done: Step 3 driver
+`ArgoEBUSCloud/compute_profile_c1.py` + real 2015 run (c1 0-1000, dist to coast, truncation check c1_1000/c1_2000 on the 710 deep profiles,
+negative-N^2 summary by coast band / month / lat band), Step 4 verify, Step 5 log.
+
+---
+## 2026-10-08 — [7b1e4c8] [#1 AFTER [98b22bd] finishes, user 2026-10-26] USER: check Antigravity report §5.1 literature items M1-M8
+Report: `ae_plans/agy_research_reports/2026-10-08_argo_mld_pycnocline_and_baroclinic_modes_rossby_radius_review.md` §5.1 (Flierl interface depth, Houry 404 link, Chelton WKB stats, Ji/Romero tanh+beta*z, Chu & Fan vs Thomson & Fine, Gill §6.4, Holte description, "Stealth Warming confirmed"). Claude's evidence: recentactions [9d3f6a2].
+
+---
+## 2026-10-07 — [PRIORITY 1 after [98b22bd] and [7b1e4c8], user 2026-10-08; restored 2026-10-26 after AGU [7b66a68] cancelled] Migrate env management to Docker + uv; remove conda  (NOT STARTED, NOT APPROVED, needs brainstorm + detailed plan)
 
 **Goal (user, 2026-10-07):** convert everything to Docker and uv as much as possible. Remove conda.
 **Scope to inventory first (read-only, no edits):** every `conda run -n ebus-cloud-env` reference (CLAUDE.md, global rules, docs, README, `configs/README.md`, manifest env capture in `ebus_core/manifest.py`, tests, scripts),
@@ -17,14 +30,10 @@ Present a detailed test plan first (protocol), then implement both.
    Fix: anchor the path to `__file__`. Until then run `conda run -n ebus-cloud-env python -m pytest ArgoEBUSCloud -q` from the repo root (baseline 142 passed).
 
 ---
-
-## 2026-10-08 — [7b1e4c8] USER: check report §5.1 items M1-M8
-Report: `ae_plans/agy_research_reports/2026-10-08_argo_mld_pycnocline_and_baroclinic_modes_rossby_radius_review.md` §5.1 (Flierl interface depth, Houry 404 link, Chelton WKB stats, Ji/Romero tanh+beta*z, Chu & Fan vs Thomson & Fine, Gill §6.4, Holte description, "Stealth Warming confirmed"). Claude's evidence: recentactions [9d3f6a2].
-
----
 ## 2026-10-08 — [tabled pending science input] [e5a2b8c] Resolve how best to use Argo to identify the mixed layer / pycnocline (blocks Rossby steps 2-4)
 Tanh-fit spike (a) failed to find the step; threshold MLDs are fragile on weak-gradient/barrier-layer profiles (details: recentactions 2026-10-08 [b7e2a41], [c4d91e7]; question sent to Antigravity as Priority 0 in `argo_gemini_actions/AE_gemini_todo.md`, user also researching).
-**Status:** Antigravity answered; Claude verified [9d3f6a2]; waiting on [7b1e4c8] + decisions D1-D3 (report §5.3: deep-column handling for c1, tanh fate, feedback route). No code until then.
+**Status:** Antigravity answered; Claude verified [9d3f6a2]; waiting on [7b1e4c8] + decisions D2-D3 (report §5.3: tanh fate, feedback route). No code until then.
+**D1 DECIDED (user, 2026-10-26): (a) c1 over 0-1000 dbar for every profile.** Plan [98b22bd] `.claude/plans/rossby-c1-0-1000-plan.md` APPROVED 2026-10-26, in progress (top of this file).
 
 ---
 ## 2026-10-07 — [IN PROGRESS, plan APPROVED] `profile_pull` config kind + Holte per-profile MLD comparison
@@ -212,3 +221,38 @@ Last updated: 2026-05-26 (session 17)
   - Recommended start: OISST (resolution matches Argo grid; same ERDDAP infrastructure
     already used for float trajectories).
 
+- [ ] [5890881] **Future data sources: Argo + OISST + CUGN hybrid** — idea only, NOT started
+  (user, 2026-10-26). Combine California Underwater Glider Network (CUGN) glider profiles and
+  the low-res satellite (OISST, above) with Argo as a hybrid data product.
+  - **User action:** look into other candidate sources beyond these three. Only lead on file:
+    ship-based hydrography (from cancelled AGU plan [7b66a68],
+    `ae_plans/2026-10-15_agu2026_poster_story_and_work_plan.md:51`, which also suggests
+    adding inputs as GP covariates or co-kriging).
+  - Facts from memory, VERIFY before planning: Scripps Spray gliders on CalCOFI lines
+    66.7 / 80 / 90, since ~2006, profiles to ~500 m. If 500 m holds, CUGN covers Skin +
+    Source layers but not Background (500–1000 m).
+  - Open questions: data access (portal/format), fusion method (pooled obs vs. co-kriging
+    vs. covariate), glider vs. float error weighting, line-sampling bias in GP fit.
+  - Needs its own brainstorm + approved plan.
+
+
+---
+
+## Priority 4 (lowest): GPR Speed-Up Evaluation
+
+- [ ] [5f2c9a8] **Evaluate George (or tinygp) to speed up GPR fits** — idea only, NOT started.
+  Needs user go-ahead + its own approved plan before anything runs.
+  - Facts gathered 2026-10-14 (not yet tested locally):
+    - George 0.4.4 (Apr 2025) has cp310 manylinux wheels; not installed in `ebus-cloud-env`.
+    - George kernels are compiled C++; custom kernels need recompile. `GibbsKernel`
+      (`argoebus_gp_physics.py`) and the planned Rossby R_d kernel cannot run in George as-is.
+      Only stationary built-ins (Exp = Matern-0.5, Matern32/52, ExpSquared) via + and *.
+    - George speed gain = HODLR solver (approximate), pays off only at n ~ thousands per window.
+      Must re-check RMSRE / Std-Z vs sklearn baseline if used.
+    - Suspected Gibbs bottleneck (unmeasured): `_gibbs_optimizer` finite-diff gradients
+      (~5 LML evals/step, up to 50 iters) + numpy (n, n, 2) kernel build.
+    - Alternative: tinygp 0.3.1 (JAX) supports custom Python kernels + autodiff gradients;
+      needs Python >= 3.11 (env is 3.10), so it ties to the Docker + uv migration.
+  - Proposed first step when picked up: time one Gibbs window + one Matern window (record n,
+    kernel build vs Cholesky vs optimizer evals), then benchmark George ExpKernel on the
+    Matern window. Decide George / tinygp / fix Gibbs optimizer / no change.

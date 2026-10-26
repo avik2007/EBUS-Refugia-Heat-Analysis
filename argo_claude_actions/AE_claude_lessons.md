@@ -92,6 +92,17 @@ Each entry follows this structure:
   graph's `tests_for` query.
 - **Why**: the user decides from what I report, so a wrong premise means a wrong decision. Text search cannot tell live code from comments.
 
+### 11. Defaulted to clipping negative N^2 to zero, discarding physical information
+
+- **Mistake** (2026-10-26, [98b22bd]): the c1 plan clipped negative N^2 to 0 as a "default unless you change it", for numerical convenience.
+  The user objected: negative N^2 is regional information, likely more common nearshore in the CCS. The clip was not even needed: the
+  generalized eigen solve accepts indefinite N^2 (checked numerically the same day).
+- **Rule**: never clip, drop, or fill an anomalous physical value (negative N^2, inversions, outliers) as a silent default. Keep the raw value
+  in the computation when the math allows, check whether it does before proposing a workaround, and record per-profile diagnostics so the
+  pattern can be mapped. If a clip is truly needed, present it as a tradeoff for the user to decide, with what it throws away.
+- **Why**: anomalies are often the signal (upwelling, fronts, convection, or sensor faults worth finding). A convenience default hides them
+  before anyone looks.
+
 ---
 
 _Update this file immediately after any user correction._
