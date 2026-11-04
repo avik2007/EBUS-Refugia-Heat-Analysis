@@ -2,6 +2,89 @@
 
 ---
 
+## 2026-11-03 — [a41d7c6] Applied literature-check edits to talk doc, except the hypothesis line
+
+- User approved all talk doc edits except line 32. Line 32 keeps "Our hypothesis: water below the mixed layer is warming far faster than expected." Do not re-propose without new reason.
+- Applied: lines 30 and 31 plus matching candidate bullet, Garcia-Reyes entry and check 3, new check 9 (seasonal timing), new "Motivating literature" section. Todo [cbd63ca] updated.
+- Section has six papers, not the four Claude described when asking: the original proposal also named Zaba 2020 and Jacox 2015. User told.
+- Correction: Claude told user the pasted paper text was gone after `/clear`. It is in session transcript `a0c96dd7-17cf-41d2-909f-8a245e2e3b0e.jsonl`. Section and quotes come from there; quotes checked against pasted text. Not checked: Zaba and Jacox beyond abstracts.
+- Dropped by user: `ae_utils.py` region-bound comments (lines 24, 43, 51, 60) stay as they are ("I'm not worried about the bounds"). Do not re-raise.
+- Global CLAUDE.md "Refer to tasks by ID" left as is. User: it means track by stable ID rather than list number; Claude must still explain the task.
+
+---
+
+## 2026-11-03 — [e2b58f4] User settled todo order for stratification study and coarser-window test
+
+- Stratification study [c7e41a9] stays below per-profile c1 [98b22bd] and the M1-M8 literature check [7b1e4c8], above Docker + uv. User agreed with Claude's recommendation.
+- Coarser-window test [1576f9e] moved next to real k-fold + LOFO [6b2f0d1], since comparing window lengths needs holdout that does not leak.
+- User correction: hex codes are not human-friendly. Recorded as lesson #13, a CLAUDE.md rule, and a memory.
+
+---
+
+## 2026-11-03 — [1a961b2] Saved presentation feedback: coarser time windows, VIIRS SST, spice and density
+
+- User relayed feedback from Paban Bhuyal and Albion Lawrence. Recorded in `docs/presentations/2026-11-02-ebus-physics-and-warming-story.md`, section "Presentation feedback, 2026-11-03", with Claude's notes kept separate. No analysis started. User asked for coarser-window test: todo [1576f9e] added, position not set. VIIRS and spice not added as todos.
+- VIIRS record length and cloud gaps are from memory, marked to verify in the doc. "Better than OISST" not checked.
+- User added lead: Jorn Callies, temperature from seismographs. Logged under todo [5890881] and in the doc. Citation and method are from memory, marked to verify.
+
+---
+
+## 2026-11-03 — [6ad2e90] Reviewed GPR, heat content and validation code with user; flagged issues for user check
+
+- Explained GPR, optimized parameters, LML, heat content and validation from code. No pipeline code changed.
+- Evidence: scratch runs on synthetic data confirmed `ohc_per_m` ratios (0.90 / 0.96 / 0.98) and Gibbs refit behavior. Duplicate-bin risk not checked. Logged as todo [b3f6d21] for user to check.
+
+---
+
+## 2026-11-03 — [d4a17f3] Feasibility check: real Matern and Gibbs maps can be rebuilt without refitting (plan awaiting approval)
+
+- Existing snapshots are not kernel-true: `plot_kriging_snapshot` uses fixed RBF for all kernels (`argoebus_gp_physics.py:1941`), Gibbs scales reduced to window-median coast distance (`:1763`), 90 d slice vs 45 d fit (default `:1814`, call `05_ae_update_tomatern0.5.py:187`).
+- Evidence: replayed all 204 fits (34 windows x 3 layers x 2 kernels, californiav3 2015) from audit CSV values, `optimizer=None`, pipeline split. Worst |dRMSRE| 3.88e-15, |dStdZ| 1.19e-11, 0 bin-count mismatches. CV pickles are empty. Read-only; S3 reads of 3 existing parquets. Probe was a scratchpad script, not kept.
+- 0.25 deg grid (5,040 cells): fit + predict 0.04 s Matern, 0.11 s Gibbs on one Source window.
+- Found: `ohc_per_m` is J/m^3 (`argoebus_thermodynamics.py:287`), but existing snapshot colorbars say J/m^2. Not fixed.
+- Bounds: Matern time scale at its 45 d bound in 34/34 windows, all layers. Gibbs at 200 d in 34/32/32 of 34. Median noise Matern 0.0009-0.0027, Gibbs 0.016-0.027.
+- Plan: `.claude/plans/real-kernel-comparison-maps-plan.md`. APPROVED by user, scoped to August 2015 (3 figures): "Just do this for 1 month, August 2015." Pipeline baseline 162 passed.
+- Ruling: D1 = all bins in window, user did not choose; recommended option; if wrong, one-line change to use the training split.
+- Ruling: no worktree or ledger dir: CLAUDE.md forbids new branches and logs here; cost if wrong: none for a single-session run.
+- Task 1 done: `plot_real_kernel_maps.py` rebuild + replay gate; `test_real_kernel_maps.py` RED on missing module, then 5 passed.
+- Task 2 done: grid, ocean mask, real-kernel prediction, shared limits; RED, then 11 passed.
+- Task 3 done: figure + entry point; RED, then 15 passed. Real run exit 0: 3 PNGs in `AEResults/aeplots/kernel_compare_maps/`, replay CSVs in `AEResults/aelogs/kernel_compare_maps/`, gate passed. Window day6072, 2015-07-26 to 2015-09-09. Inspected all 3 figures.
+- Task 4 done: 0 missing docstrings/hints (ast), ruff clean, full suite 177 passed (162 + 15). Not committed.
+- Findings at this window (Matern/Gibbs): RMSRE Skin 4.22/3.50%, Source 3.07/3.24%, Background 2.51/1.46%. Std-Z Skin 5.77/1.00, Source 5.14/1.02, Background 0.80/0.76. Gibbs d_0 366/138/774 km.
+- Matern Std-Z near 5 is an outlier: year medians 0.86/0.87, Std-Z > 2 in 5/34 and 3/34 windows. Its noise 8e-05 equals the 1e-5 lower bound doubled 3 times (`argoebus_gp_physics.py:1599`, `:1710`, default `max_adjust_steps` 3), so calibration likely ran out of steps. Showing only this window flatters Gibbs calibration.
+- Correction: told user Gibbs noise is about 10-25x Matern; medians give about 6-26x. Fixed in module docstring.
+- Ruling: replay plotted window only, all 204 proven in feasibility check; cost if wrong: none, gate still guards each drawn window.
+- Ruling: self-review instead of the independent reviewer offered to user: no explicit subagent request and scope shrank; cost if wrong: author blind spots remain, user told and can ask for one.
+- Correction: the Std-Z table given to user omitted that `auto_calibrate` tunes noise on the same held-out bins (`argoebus_gp_physics.py:1690-1723`), toward 0.9-1.1. So Std-Z is not independent, RMSRE not fully either, and Gibbs near 1.0 is partly by construction. Already logged 2026-10 ([00b7c86]); Claude missed it when reporting.
+- CV inventory for these runs: one random 90/10 split per window only; `cv_details` pickles empty in 6/6 (`:1477`, never filled); no k-fold or LOFO outputs under `AEResults/`. August window: 191-192 bins, 35 floats, median 5 bins per float. Follow-up todo [6b2f0d1].
+
+---
+
+## 2026-11-03 — [a41d7c6] Literature check on what motivated the stealth warming story; stratification priority raised
+
+- User pasted full text of Bustos et al. 2024, Garcia-Reyes et al. 2023, Xiu et al. 2018, Meinvielle & Johnson 2013. Not yet in story doc; proposed doc edits and line 32 rewording await user approval. Proposed line 32: "SST alone can't separate these explanations. Argo can measure the subsurface part: has Source water warmed, is it spiciness or heave, and has stratification changed?" Other proposed edits: line 30 "in fall everywhere, and in summer in central and equatorward California"; line 31 add offshore warming and advection from south; line 79 + check 3 mark Garcia-Reyes read in full with attribution and GLS caveats; new check on seasonal timing; new "Motivating literature" section; correct "Frontiers 2024" comments at `ae_utils.py:24,43`.
+- Garcia-Reyes 2023: SST only, likely origin per user ("sounds familiar") and timing, 0 archive hits. California "does not qualify as a thermal refugia year-round", but contraction is fall everywhere, summer central/equatorward, none in spring; authors attribute it mainly to heatwave + El Nino. Annual equatorward result: GLM p = 0.009, GLS p = 0.103.
+- Bustos 2024: SST changes only on selected cold-event days, spring/summer only. Bounds 130-110W, 20-50N; `ae_utils.py:24` "aligned" comment is wrong beyond the west bound (not fixed).
+- Xiu 2018: RCP8.5 model on nutrients. Surface warming deepens isopycnals, so fixed-depth Source can warm without undercurrent heat.
+- Meinvielle 2013: undercurrent spiciness up, oxygen down, 1980-2012, density surfaces, slope. No heat trend or SST link; may be multidecadal. Upwelled water ~100-200 m, between Skin and Source.
+- Project history: first commit 2025-12-05 "FailedRegufiaProject". No warming-trend result found; `vertical_delta_analysis.py` covers 2015 fit diagnostics only.
+- Storyboard issues: "Zaba et al. (2021)" unmatched (likely 2020), Meinvielle cited for wrong layer. Antigravity report "confirms" claim is an overclaim (M8 in [7b1e4c8]).
+- Added todo [c7e41a9] (stratification study) and [e2b58f4] (position question, top priority next session).
+
+---
+
+## 2026-11-02 — [8f38092] Recorded user's EBUS physics + warming story for presentations
+
+- Wrote `docs/presentations/2026-11-02-ebus-physics-and-warming-story.md` (user's verbatim text, slide-order version, sources, open checks) and memory `project_presentation_story.md`. Not committed.
+- Evidence: Jeevanjee 2023 (Am. J. Phys. 91, 731) Sec. VII.A read directly: Eqs. 36-37 give 3 yr / 700 yr; reproduced 3.17 / 696 yr. Paper has 0 text hits for upwelling, thermocline, SST.
+- McCreary et al. 1987: abstract only. Philander and Yoon 1982, Suginohara 1982, McCreary 1981: from memory, unverified, marked so in doc.
+- Open checks moved to todo [cbd63ca]; user OK'd its position.
+- User confirmed meaning of SST premise: cold anomaly weakened. Doc section 4 and memory updated.
+- Correction: "no source" for SST premise came from a narrow grep that skipped `AE_LLM_Research/`. User asked about old Gemini chats. Searched exports, `~/.gemini/tmp/`, `~/snap/antigravity-cli/`. Trail found at `Gemini-Ocean Refugia Project Continuation.txt:1602`, no paper named; Jeevanjee 0 hits. Doc checks 2, 3, 4, 6 updated.
+- User asked if wind weakened. Literature: long-term strengthened or flat, varies by latitude and dataset. Evidence: Bograd et al. 2023 read directly, Di Lorenzo et al. 2005 and Quilfen et al. 2021 abstracts, Garcia-Reyes et al. 2023 via summarizing fetch. Saved as doc section "Wind and the cold anomaly". User approved new section 4 wording.
+
+---
+
 ## 2026-10-26 — [98b22bd] c1 over 0-1000 dbar (plan `.claude/plans/rossby-c1-0-1000-plan.md`, approved 2026-10-26)
 
 - Decisions (user): D1 = (a) 0-1000 dbar; negative N^2 KEPT + diagnostics (lesson #11 after user correction); Step 2b manual review of module + tests;

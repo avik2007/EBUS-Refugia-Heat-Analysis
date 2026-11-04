@@ -1,3 +1,27 @@
+## 2026-11-03 — [b3f6d21] [USER WILL CHECK CODE, user 2026-11-03; no fixes yet] Double-check three possible pipeline issues
+1. **`ohc_per_m` low bias** (`ebus_core/argoebus_thermodynamics.py:279,289`): trapezoid over n cell centers spans n-1 cells, then divides by n cells. Synthetic uniform-water test: Skin 0.90, Source 0.96, Background 0.98 of true mean. A level empty across a whole partition loses its thickness (20 m gap: 0.88). Existing tests only check `ohc_per_m = ohc / thickness`. A fix changes stored S3 values, so plan first.
+2. **Duplicate bins, unchecked** (`02_ae_cloud_run.py:97,145`): repartition before `map_partitions` could split one bin across partitions and write duplicate rows. Check stored parquet.
+3. **Gibbs recalibration refit** (`ebus_core/argoebus_gp_physics.py:1714-1720`): comment says only noise changes, but kernel parameters are refit from config starts with no restarts. Confirmed on synthetic data only; effect on real `d_0` not measured.
+Snapshot units issue is already in [a90c2e7]. Scratch test scripts were not kept in the repo.
+
+---
+## 2026-11-03 — [6b2f0d1] [USER DECISION PENDING, NOT STARTED] Real k-fold + LOFO for the Matern vs Gibbs comparison
+No k-fold or LOFO exists for californiav3 2015 Matern or `_timelsfix` Gibbs. Audit CSVs hold one random 90/10 split per window (seed 42, about 20 held-out bins in the August window); `cv_details` pickles are empty in all 6 runs. Evidence: recentactions [d4a17f3].
+Ask user: (a) refit per fold with no test-split calibration, or (b) fixed audited params, faster but still optimistic; and which windows (August only, August plus a typical window, or all 34). Also pending: whether to add a typical window to the figures. LOFO limit: bins keep only the `first` `platform_number` (`argoebus_thermodynamics.py:295`), so multi-float bins leak; raw profiles avoid that. Needs a plan before code.
+
+---
+## 2026-11-03 — [1576f9e] [position next to real k-fold + LOFO [6b2f0d1], user 2026-11-03; NOT STARTED, NOT APPROVED, needs brainstorm + plan] Test coarser time windows, 6 months and 1 year
+**Why:** feedback from Paban Bhuyal and Albion Lawrence (story doc, "Presentation feedback, 2026-11-03"; recentactions [1a961b2]): less noise and better averages over time and space, at the cost of fewer data points.
+**Now:** californiav3 uses `time_step` 10 d, `window_size_days` 45, `step_size_days` 10 (`configs/californiav3/californiav3_d500_1000_gibbs_timelsfix.yaml:8,18-19`). Window length is a config field on existing parquets. Changing `time_step` needs re-ingest (S3/Coiled, needs approval).
+**Watch:** (1) Gibbs `time_ls_bounds_days` tops out at 200 d (same file:22-24), below a 1-year window, and fits already sit at bounds ([d4a17f3]). (2) 1-year windows average out seasons; 6-month windows need same-season comparison. (3) This config reads one yearly parquet, so long windows hit year edges; multi-year fits need joined data. (4) Estimate, not measured: 191-192 bins in the August 45 d window scales to about 770 at 6 months and 1,550 at 1 year, so about 64x and 512x per LML eval by n^3. (5) More bins per float means random-bin holdout likely leaks more; pair with [6b2f0d1].
+**Open decisions:** (a) refit with longer windows, (b) replay existing 45 d fits from audit CSVs and average the maps, no refit, replay shown feasible in [d4a17f3], or (c) coarser bins. Also years, layers, kernels, and what result counts as better.
+
+---
+## 2026-11-03 — [a90c2e7] [found during [d4a17f3], not fixed, position not set by user] Existing snapshot plots mislabel kernel and units
+`plot_kriging_snapshot` draws every kernel with a fixed RBF proxy on a 90 d slice (`argoebus_gp_physics.py:1941`), so "Matern" and "Gibbs" snapshot folders do not show those kernels. Its colorbars say J/m², but `ohc_per_m` is J/m³ (`argoebus_thermodynamics.py:287`).
+Decide whether to fix or just stop using them. Real-kernel alternative: `ArgoEBUSCloud/plot_real_kernel_maps.py`. Portfolio item below says to add Gibbs snapshots, so use the real-kernel figures there.
+
+---
 ## 2026-10-26 — [98b22bd] [IN PROGRESS, plan APPROVED 2026-10-26] Per-profile c1 over 0-1000 dbar (Rossby step 4, D1 = a)
 **Plan: `.claude/plans/rossby-c1-0-1000-plan.md`.** Negative N^2 kept (not clipped) + per-profile diagnostics. Hard stop at Step 2b: user manually reviews
 `ebus_core/baroclinic_modes.py` + `test_baroclinic_modes.py` before any driver / real-data run. Steps done are logged in recentactions; this entry shrinks as they finish.
@@ -9,6 +33,13 @@ negative-N^2 summary by coast band / month / lat band), Step 4 verify, Step 5 lo
 ---
 ## 2026-10-08 — [7b1e4c8] [#1 AFTER [98b22bd] finishes, user 2026-10-26] USER: check Antigravity report §5.1 literature items M1-M8
 Report: `ae_plans/agy_research_reports/2026-10-08_argo_mld_pycnocline_and_baroclinic_modes_rossby_radius_review.md` §5.1 (Flierl interface depth, Houry 404 link, Chelton WKB stats, Ji/Romero tanh+beta*z, Chu & Fan vs Thomson & Fine, Gill §6.4, Holte description, "Stealth Warming confirmed"). Claude's evidence: recentactions [9d3f6a2].
+
+---
+## 2026-11-03 — [c7e41a9] [POSITION CONFIRMED by user 2026-11-03: below per-profile c1 [98b22bd] and the M1-M8 literature check [7b1e4c8], above Docker + uv; NOT STARTED, NOT APPROVED, needs brainstorm + detailed plan] Depth-resolved multi-year stratification (N^2) study from Argo profiles
+**Why:** after the 2026-11-03 literature check, stratification is a candidate Argo can measure directly (Garcia-Reyes 2023; Di Lorenzo 2005; Meinvielle & Johnson 2013 para 19). Not an established cause: Garcia-Reyes attribute California summer/fall contraction mainly to heatwave + El Nino; Xiu 2018 finds stratification not dominant for nutrients.
+**Must be depth-resolved:** Meinvielle report potential vorticity rising near the surface and falling in the undercurrent core, so signs can differ by depth. `argo_gemini_actions/AE_gemini_todo.md:110` frames N^2 weakening; the papers frame near-surface strengthening. Measure both, do not assume a sign.
+**Exists:** `ebus_core/profile_mld.py` (`gsw.Nsquared`, MLD, pycnocline depth), `ebus_core/baroclinic_modes.py`, `profile_pull` config kind (only 2015 pulled). Keep negative N^2 (lesson #11). Upwelled water comes from ~100-200 m (Meinvielle para 2), which falls between Skin and Source.
+**Open decisions:** period; coastal vs offshore split given Argo coverage; whether the same pull also delivers spiciness and isopycnal depth. Science calls: user + Antigravity (ask it to argue against, require citations).
 
 ---
 ## 2026-10-07 — [PRIORITY 1 after [98b22bd] and [7b1e4c8], user 2026-10-08; restored 2026-10-26 after AGU [7b66a68] cancelled] Migrate env management to Docker + uv; remove conda  (NOT STARTED, NOT APPROVED, needs brainstorm + detailed plan)
@@ -28,6 +59,11 @@ Present a detailed test plan first (protocol), then implement both.
 1. `compare_kernels.py` (DM + HLN harness for Rossby vs plain GPR) has no tests. Add a small synthetic test before trusting its verdicts.
 2. CLI tests in `ArgoEBUSCloud/test_mlops_foundation.py` (~:1093 onward) call root-relative `ArgoEBUSCloud/aebus_cli.py`. 7 fail spuriously if pytest runs from inside `ArgoEBUSCloud/`.
    Fix: anchor the path to `__file__`. Until then run `conda run -n ebus-cloud-env python -m pytest ArgoEBUSCloud -q` from the repo root (baseline 142 passed).
+
+---
+## 2026-11-02 — [cbd63ca] [position OK per user 2026-11-02] Resolve open checks on the presentation story before any talk
+Doc: `docs/presentations/2026-11-02-ebus-physics-and-warming-story.md`, "Check before presenting", items 1-7 and 9. Science calls go to user + Antigravity.
+Biggest: define a number for "faster than expected" (item 1; user kept that hypothesis line 2026-11-03, so this stays needed), seasonal timing vs source water (item 9), read McCreary et al. 1987 on the shelf (item 5). Garcia-Reyes et al. 2023 is read in full; only the user can settle whether it was the origin (item 3).
 
 ---
 ## 2026-10-08 — [tabled pending science input] [e5a2b8c] Resolve how best to use Argo to identify the mixed layer / pycnocline (blocks Rossby steps 2-4)
@@ -224,10 +260,22 @@ Last updated: 2026-05-26 (session 17)
 - [ ] [5890881] **Future data sources: Argo + OISST + CUGN hybrid** — idea only, NOT started
   (user, 2026-10-26). Combine California Underwater Glider Network (CUGN) glider profiles and
   the low-res satellite (OISST, above) with Argo as a hybrid data product.
-  - **User action:** look into other candidate sources beyond these three. Only lead on file:
-    ship-based hydrography (from cancelled AGU plan [7b66a68],
+  - **User action:** look into other candidate sources beyond these three. Leads on file:
+    DBCP buoys (next bullet) and ship-based hydrography (from cancelled AGU plan [7b66a68],
     `ae_plans/2026-10-15_agu2026_poster_story_and_work_plan.md:51`, which also suggests
     adding inputs as GP covariates or co-kriging).
+  - **DBCP floating buoys** (lead, user 2026-11-03): Global Ocean Observing System (GOOS)
+    material discusses Data Buoy Cooperation Panel buoys, which seem to have good coverage in
+    our region. Worth looking into alongside the gliders and OISST. Claude has not checked coverage.
+    From memory, VERIFY: drifting buoys report mainly SST, surface pressure and surface currents,
+    with no subsurface profiles. If so, they help the Skin layer / SST only, not Source or Background.
+  - **Seismic ocean thermometry** (lead, user 2026-11-03): Jorn Callies has temperature estimates
+    in water from seismographs. Claude has not checked this. From memory, VERIFY: Wu, Zhan, Peng,
+    Ni, Callies 2020, *Science*, uses earthquake T-wave travel times, which give path-averaged and
+    depth-weighted temperature change over long ranges. If so, it would not resolve 0.5 deg bins
+    or the coastal Source layer. Whether any useful path crosses our region is unknown.
+  - Glider lead is SCCOOS gliders (user confirmed 2026-11-03). Likely the same Spray data as
+    CUGN. VERIFY.
   - Facts from memory, VERIFY before planning: Scripps Spray gliders on CalCOFI lines
     66.7 / 80 / 90, since ~2006, profiles to ~500 m. If 500 m holds, CUGN covers Skin +
     Source layers but not Background (500–1000 m).
