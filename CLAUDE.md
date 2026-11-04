@@ -119,11 +119,15 @@ Key directories:
 
 **Log after EVERY step**: when a plan step finishes, immediately append to `AE_claude_recentactions.md` (what, evidence) and update `AE_claude_todo.md` before starting the next step. Never batch to the end.
 
+**Name tasks in plain words when talking to the user**: hex codes identify tasks in files; the user does not memorize them. Say what the task is first, code in parentheses at most. Never ask a question that rests on a bare code (lesson #13).
+
 **Verify pipeline claims against code, not specs**: e.g. we do NOT use the RG mean (`climatology_source` is only a label); the GPR target is `StandardScaler`-ed `ohc_per_m`. Grep before asserting what the pipeline does (lesson #8).
 
 **Verify definitions by parsing**: use `ast` or ruff (F821/F841), not grep alone. Text search matches commented-out code. Verify every fact behind an option before offering it to the user (lesson #10).
 
 **Never clip or drop anomalous physical values by default** (e.g. negative N²): keep them in the math when it allows, record diagnostics, and offer any clip as a user tradeoff (lesson #11).
+
+**Search the chat archive before saying a science claim has no source**: exported Gemini chats live in `AE_LLM_Research/`. Use several phrasings and state what was searched. Chat text is a trail, not a citation (lesson #12).
 
 **`AEResults/` is at `ArgoEBUSAnalysis/`**, not inside `ArgoEBUSCloud/`. Paths must traverse up: `os.path.join(base_dir, "..", "AEResults", ...)`.
 

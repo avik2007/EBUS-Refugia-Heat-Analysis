@@ -2,6 +2,15 @@
 
 ---
 
+## 2026-11-03 — [a31ca61] Pushed Rossby branch to GitHub for the first time; committed talk doc, real-kernel map code and notes
+
+- User had not realized the branch was local only. Pushed on request: 31 commits, repo is PUBLIC, no PR. Remote matched local at 600961d.
+- User then asked to push the rest. Reviewer names stay in the public logs and talk doc; user was told.
+- Evidence: pattern scan for credentials found none, no blobs over 50 MB, `test_real_kernel_maps.py` 15 passed.
+- Left local on purpose: `docs/presentations/AlbionGroupPresentation/` (third-party figures, rights unchecked), other untracked plans, `ae_plans/`, `.claude/skills/` extras.
+
+---
+
 ## 2026-11-03 — [a41d7c6] Applied literature-check edits to talk doc, except the hypothesis line
 
 - User approved all talk doc edits except line 32. Line 32 keeps "Our hypothesis: water below the mixed layer is warming far faster than expected." Do not re-propose without new reason.

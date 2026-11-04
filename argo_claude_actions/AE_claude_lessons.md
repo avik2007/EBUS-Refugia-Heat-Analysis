@@ -105,4 +105,23 @@ Each entry follows this structure:
 
 ---
 
+### 12. Said a science premise had no source after a narrow grep that skipped the chat archive
+
+- **Mistake** (2026-11-02, [8f38092]): told the user the weakened-SST-anomaly premise had "no source" in project docs. The search was one regex (`SST anomal|jeevanjee|two-box`)
+  over a few dirs. It skipped `AE_LLM_Research/`, which holds the exported Gemini chats where the project's science framing started. The user had to ask. The trail was there:
+  `Gemini-Ocean Refugia Project Continuation.txt:1602`.
+- **Rule**: before saying the project has no source for a science claim, search `AE_LLM_Research/` and `argo_gemini_actions/` with several phrasings (e.g. "less cold", "cooling", "masking"), and
+  state exactly what was searched. Chat text is a trail, not a citation: Gemini's replies are uncited reasoning, so never cite them as evidence.
+- **Why**: a false "no source" sends the user hunting for something already on disk, and hides earlier framing (here, pump vs reservoir) that improves the story.
+
+---
+
+### 13. Asked the user questions using bare task codes
+
+- **Mistake** (2026-11-03, [e2b58f4]): asked the user to approve "[a41d7c6] doc edits" and leaned on hex codes throughout a todo summary, without saying what the work was. The user had to ask what the code meant.
+- **Rule**: in anything the user reads, say what the task is in plain words first. A code may follow in parentheses, never alone. Codes belong in the todo and log files.
+- **Why**: codes are unique identifiers for files, and the user does not memorize them. A question built on one cannot be answered without looking it up.
+
+---
+
 _Update this file immediately after any user correction._

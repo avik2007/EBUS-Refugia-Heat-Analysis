@@ -108,7 +108,7 @@ Then: compare MLD/stratification to the 3 layers (steps 3 above), c1 (step 4), k
 pycnocline (max N2) 76-80 dbar winter-spring, 28 in July, always below the MLD; both stay above 150 m so the Source layer sits under both.
 **Open from the data audit:** (a) 15% of profiles have >5% density-inversion levels and a few have 40-80% and passed QC: find which floats (b) decide QC filter (lenient 1|2 keeps 95% of profiles,
 strict 1 keeps 86%) (c) real-time (R) fallback for live use (adjusted absent on R; 0.4% of 2015, most of recent months) (d) N2 depth-slice n drops at 750/900/1000 m (coarse vertical sampling).
-**Housekeeping:** all of the above is COMMITTED on the Rossby branch (b5a1c92 pilot docs/hints, 3448186 rules/logs; not pushed, no PR). Untracked on purpose: `.claude/skills/` extras and the `.local.md` pilot plan. Exploration scripts
+**Housekeeping:** all of the above is COMMITTED on the Rossby branch (b5a1c92 pilot docs/hints, 3448186 rules/logs; pushed 2026-11-03, no PR). Untracked on purpose: `.claude/skills/` extras and the `.local.md` pilot plan. Exploration scripts
 (`pull_2015_adjusted.py`, `rossby_2015_plots.py`, `mld_sensitivity_2015.py`) live in the scratchpad (ephemeral); copies are in `AEResults/aeplots/rossby_profiles_2015/` (gitignored, local only).
 **Needs approval before any S3/Coiled profile pull (cost).** Old branch `feat/spatial-window-gp` was deleted 2026-09-20 with user OK (tip was an ancestor of the Rossby branch).
 
