@@ -124,4 +124,12 @@ Each entry follows this structure:
 
 ---
 
+### 14. Questioned whether kernels matter for the trend; mixed degrees and km; named a figure without its file
+
+- **Mistake** (2026-11-14, [a78a109]): asked the user "should we keep spending effort on kernels at all" when no artifact tested the warming trend. Kernels ARE the trend method: kernel -> continuous OHC maps per layer -> layer warming -> compare trends. Same day: Matern anisotropy in degrees beside Gibbs in km, and I referred to "the Source figure" without giving its file path. User furious on all three.
+- **Rule**: (1) never frame kernel work as optional to the trend; tie every kernel result to the OHC maps it feeds. (2) All distances and length scales in km, never degrees, in code, plots, CSVs, messages. (3) Name every artifact by its full path the first time it is mentioned.
+- **Why**: the project mission chains kernel -> map -> trend; questioning a link shows I lost the mission. Mixed units made a Matern-vs-Gibbs comparison invalid. A vague figure name leaves the user unable to check my claim.
+
+---
+
 _Update this file immediately after any user correction._

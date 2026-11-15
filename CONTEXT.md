@@ -1,14 +1,14 @@
-# Session Context (2026-11-03)
+# Session Context (2026-11-15)
 
 ## Current Task
-Recorded talk feedback and applied literature edits to `docs/presentations/2026-11-02-ebus-physics-and-warming-story.md`.
+Kernel redo [d91c4e7] finished: Matern vs Gibbs vs Rossby scored on unseen floats, 2015. Results await the user.
 
 ## Key Decisions
-- Feedback from Paban Bhuyal and Albion Lawrence saved; coarser-window test is todo [1576f9e], next to k-fold + LOFO [6b2f0d1].
-- User kept the line 32 hypothesis wording; other literature edits applied. `ae_utils.py` bound comments dropped, do not re-raise.
-- Name tasks in plain words to the user, never bare codes.
+- Matern beats Gibbs and Rossby on unseen floats in all 3 layers; old Gibbs win came from Matern's 45 d time cap.
+- Rossby-radius kernel failed its pass condition (provisional, c1 solver unreviewed).
+- Nothing committed; stale Gibbs claims in the 2026-11-14 results file and `docs/index.html` not edited.
 
 ## Next Steps
-- User reviews c1 solver [98b22bd], then M1-M8 literature check [7b1e4c8], then stratification study [c7e41a9], then Docker + uv.
-- User checks 3 possible pipeline issues [b3f6d21]. Open talk checks [cbd63ca], mainly the "expected" number and seasonal timing.
-- Branch is on GitHub (public repo, no PR). Slides folder `AlbionGroupPresentation/`, `ae_plans/` and some plans remain local only.
+- Show `argo_claude_actions/2026-11-15_kernel_redo_results.md`; user picks the kernel (todo [16104f9]).
+- Ask user about the 2001-2025 Rossby record launch [e7a40b2].
+- Older top items still open: snapshot fix review [3b7f1d2], show 2026-11-14 results [5c2e9b7].

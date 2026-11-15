@@ -129,6 +129,8 @@ Key directories:
 
 **Search the chat archive before saying a science claim has no source**: exported Gemini chats live in `AE_LLM_Research/`. Use several phrasings and state what was searched. Chat text is a trail, not a citation (lesson #12).
 
+**Kilometers only**: all distances and length scales in km, never degrees: code, plots, CSVs, messages. Name artifacts by full path. Kernels are the trend method (kernel -> OHC maps per layer -> layer trends); never frame them as optional (lesson #14).
+
 **`AEResults/` is at `ArgoEBUSAnalysis/`**, not inside `ArgoEBUSCloud/`. Paths must traverse up: `os.path.join(base_dir, "..", "AEResults", ...)`.
 
 <!-- code-review-graph MCP tools -->

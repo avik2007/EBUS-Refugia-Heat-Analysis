@@ -254,30 +254,21 @@
   <div class="container">
     <p class="section-label">GPR Output</p>
     <h2 class="section-title">Baseline Results: California Current System, 2015</h2>
-    <p class="section-sub">Skin layer (0–100 m) kriged OHC map with leave-one-out cross-validation; key model quality metrics across all layers.</p>
-
-    <div class="arch-img-wrap mt-4">
-      <img src="images/ohc_kriged.png"
-           alt="GPR-interpolated OHC field for the 0–100m skin layer, California CCS 2015"
-           loading="lazy">
-    </div>
-    <p class="img-caption">
-      GPR-interpolated ocean heat content, Skin layer (0–100 m), California Current System, 2015.
-    </p>
+    <p class="section-sub">Cross-validation on raw 2015 profiles with whole Argo floats held out; Matérn kernel.</p>
 
     <div class="row mt-4 g-3">
       <div class="col-md-4">
         <div class="stat-card">
           <div class="stat-label" style="color:var(--accent)">Cross-Validation</div>
-          <div class="stat-val"   style="color:var(--accent)">&lt;5%</div>
-          <div class="stat-sub">RMSRE target, leave-one-out holdout error</div>
+          <div class="stat-val"   style="color:var(--accent)">4.8%</div>
+          <div class="stat-sub">Source layer RMSRE on floats the model never saw (Skin 6.3%, Background 2.8%; target &lt;5%)</div>
         </div>
       </div>
       <div class="col-md-4">
         <div class="stat-card">
           <div class="stat-label" style="color:var(--accent)">Uncertainty Calibration</div>
-          <div class="stat-val"   style="color:var(--accent)">≈1.0</div>
-          <div class="stat-sub">Std Z-Score, posterior spread vs. true residuals</div>
+          <div class="stat-val"   style="color:var(--accent)">≈1.2</div>
+          <div class="stat-sub">Std Z-Score on unseen floats (ideal 1.0): error bars about 20% too narrow</div>
         </div>
       </div>
       <div class="col-md-4">
@@ -291,11 +282,11 @@
 
     <div class="arch-img-wrap mt-4">
       <img src="images/rmsre_cv_overlay.png"
-           alt="Leave-one-out CV error map showing model skill vs. held-out Argo observations"
+           alt="Train/test split CV error map showing model skill vs. held-out Argo observations"
            loading="lazy">
     </div>
     <p class="img-caption">
-      Leave-one-out cross-validation RMSRE overlay, model skill vs. held-out Argo observations.
+      Train/test split cross-validation RMSRE overlay, model skill vs. held-out Argo observations.
     </p>
   </div>
 </section>
@@ -404,16 +395,6 @@ aebus show california_20150101_20151231_res0_5x0_5_t30_0_d150_400_3dmatern_w45</
       </div>
     </div>
 
-    <div class="arch-img-wrap mt-4">
-      <img src="images/anisotropy_source_layer.png"
-           alt="Anisotropy ratio time series for the Source layer (150–400 m), California CCS 2015"
-           loading="lazy">
-    </div>
-    <p class="img-caption">
-      Fitted GPR anisotropy ratio (Lat_Scale / Lon_Scale) per 10-day window, Source layer (150–400 m),
-      California Current System, 2015. Ratio &gt;1.0 indicates meridional correlation dominance consistent
-      with California Undercurrent transport.
-    </p>
   </div>
 </section>
 
@@ -421,8 +402,8 @@ aebus show california_20150101_20151231_res0_5x0_5_t30_0_d150_400_3dmatern_w45</
 <section>
   <div class="container">
     <p class="section-label">What's Next</p>
-    <h2 class="section-title">Matérn Kernel to Gibbs Kernel</h2>
-    <p class="section-sub">The baseline uses a fixed-lengthscale Matérn kernel. The next step is a spatially adaptive kernel that reduces predictive variance near the shelf break.</p>
+    <h2 class="section-title">Matérn Kernel vs. Gibbs Kernel</h2>
+    <p class="section-sub">The baseline uses a fixed-lengthscale Matérn kernel. A spatially adaptive Gibbs kernel was tested against it on 2015 and did not improve predictions on unseen floats, so Matérn is retained.</p>
 
     <div class="row mt-4 g-3">
       <div class="col-md-6">
@@ -442,13 +423,13 @@ aebus show california_20150101_20151231_res0_5x0_5_t30_0_d150_400_3dmatern_w45</
           </div>
           <div class="road-item">
             <span class="road-dot" style="background:var(--warn)"></span>
-            2015 pilot only; Source layer RMSRE 3.05%, multi-year extension pending
+            2015 pilot only; Source layer RMSRE 4.8% with whole floats held out, multi-year extension pending
           </div>
         </div>
       </div>
       <div class="col-md-6">
         <div class="roadmap-card">
-          <h3><span class="v2-badge me-2">v2: In Progress</span> Gibbs kernel</h3>
+          <h3><span class="v2-badge me-2">v2: Tested, not adopted</span> Gibbs kernel</h3>
           <div class="road-item">
             <span class="road-dot" style="background:#059669"></span>
             Gibbs kernel replaces the fixed Matérn spatial component: lengthscale <em>l(d)</em>
@@ -465,8 +446,8 @@ aebus show california_20150101_20151231_res0_5x0_5_t30_0_d150_400_3dmatern_w45</
           </div>
           <div class="road-item">
             <span class="road-dot" style="background:#059669"></span>
-            Goal: lower predictive variance near the shelf break and improve RMSRE in the
-            Source and Background layers
+            Result (2015, whole floats held out): error on unseen floats 30&ndash;59% higher than
+            Matérn in all three layers; the shelf inflection point <em>d₀</em> is not pinned down by the data
           </div>
         </div>
       </div>

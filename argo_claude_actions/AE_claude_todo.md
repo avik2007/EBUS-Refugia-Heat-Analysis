@@ -1,4 +1,43 @@
-## 2026-11-03 — [b3f6d21] [USER WILL CHECK CODE, user 2026-11-03; no fixes yet] Double-check three possible pipeline issues
+## 2026-11-15 — [48a9316] [NEEDS BRAINSTORM + PLAN with the user; not started] Multi-year layer maps and trends with Matern; add spice; literature audit
+User 2026-11-15: Matern is the kernel for heat-content maps "for now". User is "no longer clear if the layer trends makes sense given the literature", which the project "has not done enough of an audit of". Wants: (a) heat-content maps of the layer trends over more years than 2015; (b) spice considered as a second trend variable; (c) a literature audit of the layer-trend framing.
+User question to answer inside this plan with a test, not an opinion: "Does matern get improved over the 20 year record by having ANY priors? dist to coast? mixed layer estimation?" Untested so far. Candidates Claude named (2026-11-15): Matern on anomalies from a multi-year mean + seasonal cycle built from the record itself; Matern with a mean function in latitude, longitude, coast distance (the tilted plane alone already reaches skill 0.65-0.87 on unseen floats); coast-dependent length scale under the Matern shape (only tried under the squared-exponential shape). Mixed-layer depth exists only at casts, so it needs a gridded climatology before it can enter a map.
+Settled inputs: Matern with the time cap lifted to 1000 d; sigma multiplier per layer 1.27 / 1.29 / 1.17 (Skin / Source / Background) from whole-float hold-out, cross-fitted Std-Z 0.96-1.04 (2015 only: recheck per year). Raw profiles for 2001-2025 come from the pull in [e7a40b2].
+Open decisions for the user: years; trend method (per-window maps then a fit per grid cell, or one space-time model); whether validation repeats the whole-float hold-out every year; what the literature audit must cover.
+---
+## 2026-11-15 — [e7a40b2] [LAUNCH LOCAL approved by user 2026-11-15: "Launch local"] Rossby radius / wave speed and its link to heat content over the Argo record, 2001-2025
+User: "it would be nice to see how that varies over the 25 years of Argo records"; chose years 2001-2025. User then asked whether it can run remotely on Coiled to save tokens; Claude recommended a detached LOCAL script instead (no cloud environment or S3 output to debug, $0, work is network-bound and light). User has not answered that recommendation: ask before launching.
+Steps when approved: (1) one `profile_pull` YAML per year in `configs/californiav3/`, copied from `californiav3_20150101_20151231_profiles.yaml`; validate; pull in sequence (about 80 MB and a few minutes per year, 24 new years). (2) Report casts and floats per year FIRST. (3) Per year: `profile_c1_table`, `profile_layer_ohc_table` x 3 layers, the fig11 correlations with float-resampled ranges (functions in `ArgoEBUSCloud/12_ae_kernel_redo_plots.py`; `cast_properties` and `compute_profile_c1.py` are hard-wired to 2015 and need a year argument). (4) Figure: yearly median c1 and Rossby radius within latitude bands, yearly c1-vs-temperature correlation per layer.
+Caveats to state with any result: float coverage and vertical sampling change over the record (latitude bands control for location); the latest year is mostly real-time data that the adjusted-value filter drops; c1 solver still unreviewed by the user; season not separated yet (also open for 2015: split fig11 by season).
+
+---
+## 2026-11-15 — [16104f9] [mostly closed 2026-11-15; leftovers only] Kernel redo leftovers
+Closed by user 2026-11-15: kernel = Matern; Rossby-radius kernel DROPPED ("I guess drop it"); stale claims fixed; committed.
+Left: (1) ruff style findings in the new files (18: import order, `dict()` calls, redundant `int()`, one broad `except`), fix only if wanted; (2) public page `docs/index.html` anisotropy card and "Vertical Anisotropy Fingerprint" section still claim meridional dominance in the Source layer (redo Matern north-south / east-west scale ratio, medians: 0.91 Skin, 1.07 Source, 0.70 Background): NOT edited, needs the user; (3) snapshot-fix leftovers carried from [3b7f1d2]: old callers `03_ae_inspect_data.py`, `04_ae_testmatern_and_3dwindow.py`, `06_ae_plot_august2015.py` fail with a Python argument error; `05_ae_update_tomatern0.5.py` saves snapshots before the audit CSV; unused RBF copy `ArgoEBUSCloud/ebus_core/argoebus_plotting.py:26` needs user OK to delete; no real-data snapshot run yet.
+---
+## 2026-10-07 — [01ff63f] [MOVED UP by user 2026-11-14: "Docker and uv can come up high on the to do list"; was pinned; user said Claude must not do it alone, needs brainstorm + plan] Migrate env management to Docker + uv; remove conda  (NOT STARTED, NOT APPROVED, needs brainstorm + detailed plan)
+
+**Goal (user, 2026-10-07):** convert everything to Docker and uv as much as possible. Remove conda.
+**Scope to inventory first (read-only, no edits):** every `conda run -n ebus-cloud-env` reference (CLAUDE.md, global rules, docs, README, `configs/README.md`, manifest env capture in `ebus_core/manifest.py`, tests, scripts),
+env spec files (`environment*.yml` etc.), Coiled software-env definitions (Coiled workers may need a Docker image or pip/uv-built env instead of conda), cartopy/GEOS/PROJ system deps (the usual reason conda was used; must go in the Dockerfile via apt).
+**Open decisions (ask user, do not pick silently):** (1) uv project layout (`pyproject.toml` + `uv.lock`) vs `requirements.txt`; (2) what runs in Docker (everything, or only CI/Coiled/prod runs with uv locally for dev);
+(3) Coiled: custom Docker image vs `coiled` package-sync; (4) manifest "conda env" capture becomes uv lock hash / image digest; (5) update the "Always use `ebus-cloud-env`" hard-won rule and lessons file once done.
+**Hard stops:** no branch creation, no file/env deletion (including the conda env itself), no implementation until the plan is approved in full. Tie-in: this is the MLOps "C-tier" (Docker) item from the 2026-04-25 spec.
+**Also fold in (from lint sweep [e4b07a2], user 2026-10-12):** commit a ruff config (lint used `uvx ruff@0.6.9`, default rules + W605, excludes `.worktrees,.git-backup,ArgoData,AEResults`) + pre-commit/CI hook.
+Add `argopy` to the env spec: `ArgoHeatContentDataCollater.py` needs it and it is absent from `ebus-cloud-env` (only in the `oceanography` env).
+
+---
+## 2026-11-14 — [a78a109] [trace DONE; deletes, public page, snapshot code DONE 2026-11-14] Provenance audit: remaining fixes
+Done items are in recentactions (2026-11-14). Still open:
+1. `std_z` and `noise_val` are tuned on the held-out bins (`argoebus_gp_physics.py:1690-1723`), so Std-Z is not independent validation. Fix needs a plan.
+2. Public page `docs/index.html` stat cards still claim Std Z "≈1.0" (tuned on test bins) and anisotropy ">1.0, CUC fingerprint". Ask user.
+3. `compare_kernels.py`: Source verdict "SUPERIOR p<0.05" uses the one-sided p (two-sided 0.075); Background reads the superseded 700 km Gibbs run, not `_timelsfix_d1500`.
+4. Anisotropy PARKED by user 2026-11-14 ("Fuck the anisotropy ratio for now"). When resumed: Matern ratio is degrees, Gibbs km; use km only.
+5. `rmsre_overlay_*` variants (C1-C5) chosen on the same 10% hold-out; `docs/images/rmsre_cv_overlay.png` still on the public page. `vertical_delta_analysis.py` has no OHC trend.
+6. "Temperature zero point": user does not know what it is; explain plainly before asking (RMSRE divides by the true value, so it depends on where the OHC zero is set).
+7. Unverified: empty `cv_details` pickles beyond the 6 checked.
+
+---
+## 2026-11-03 — [b3f6d21] [PINNED by user 2026-11-14, do not start; USER WILL CHECK CODE, user 2026-11-03; no fixes yet] Double-check three possible pipeline issues
 1. **`ohc_per_m` low bias** (`ebus_core/argoebus_thermodynamics.py:279,289`): trapezoid over n cell centers spans n-1 cells, then divides by n cells. Synthetic uniform-water test: Skin 0.90, Source 0.96, Background 0.98 of true mean. A level empty across a whole partition loses its thickness (20 m gap: 0.88). Existing tests only check `ohc_per_m = ohc / thickness`. A fix changes stored S3 values, so plan first.
 2. **Duplicate bins, unchecked** (`02_ae_cloud_run.py:97,145`): repartition before `map_partitions` could split one bin across partitions and write duplicate rows. Check stored parquet.
 3. **Gibbs recalibration refit** (`ebus_core/argoebus_gp_physics.py:1714-1720`): comment says only noise changes, but kernel parameters are refit from config starts with no restarts. Confirmed on synthetic data only; effect on real `d_0` not measured.
@@ -8,6 +47,8 @@ Snapshot units issue is already in [a90c2e7]. Scratch test scripts were not kept
 ## 2026-11-03 — [6b2f0d1] [USER DECISION PENDING, NOT STARTED] Real k-fold + LOFO for the Matern vs Gibbs comparison
 No k-fold or LOFO exists for californiav3 2015 Matern or `_timelsfix` Gibbs. Audit CSVs hold one random 90/10 split per window (seed 42, about 20 held-out bins in the August window); `cv_details` pickles are empty in all 6 runs. Evidence: recentactions [d4a17f3].
 Ask user: (a) refit per fold with no test-split calibration, or (b) fixed audited params, faster but still optimistic; and which windows (August only, August plus a typical window, or all 34). Also pending: whether to add a typical window to the figures. LOFO limit: bins keep only the `first` `platform_number` (`argoebus_thermodynamics.py:295`), so multi-float bins leak; raw profiles avoid that. Needs a plan before code.
+**Found 2026-11-05:** LOFO code already exists but is unused by the pipeline: `generalized_cross_validation` (`argoebus_gp_physics.py:408`) and `validate_moving_window` (`:692`) use `LeaveOneGroupOut` on `float_id` with raw-profile columns (`target_col='temp'`). Only legacy `ArgoGPR.py` references them. Possible starting point for raw-profile LOFO; check kernels and inputs before reuse.
+Also: the public portfolio page says "leave-one-out cross-validation" (`docs/index.html:257,273,294,298`), but the reported RMSRE comes from a random 90/10 split (`argoebus_gp_physics.py:1586`). Not fixed.
 
 ---
 ## 2026-11-03 — [1576f9e] [position next to real k-fold + LOFO [6b2f0d1], user 2026-11-03; NOT STARTED, NOT APPROVED, needs brainstorm + plan] Test coarser time windows, 6 months and 1 year
@@ -17,14 +58,10 @@ Ask user: (a) refit per fold with no test-split calibration, or (b) fixed audite
 **Open decisions:** (a) refit with longer windows, (b) replay existing 45 d fits from audit CSVs and average the maps, no refit, replay shown feasible in [d4a17f3], or (c) coarser bins. Also years, layers, kernels, and what result counts as better.
 
 ---
-## 2026-11-03 — [a90c2e7] [found during [d4a17f3], not fixed, position not set by user] Existing snapshot plots mislabel kernel and units
-`plot_kriging_snapshot` draws every kernel with a fixed RBF proxy on a 90 d slice (`argoebus_gp_physics.py:1941`), so "Matern" and "Gibbs" snapshot folders do not show those kernels. Its colorbars say J/m², but `ohc_per_m` is J/m³ (`argoebus_thermodynamics.py:287`).
-Decide whether to fix or just stop using them. Real-kernel alternative: `ArgoEBUSCloud/plot_real_kernel_maps.py`. Portfolio item below says to add Gibbs snapshots, so use the real-kernel figures there.
-
----
 ## 2026-10-26 — [98b22bd] [IN PROGRESS, plan APPROVED 2026-10-26] Per-profile c1 over 0-1000 dbar (Rossby step 4, D1 = a)
 **Plan: `.claude/plans/rossby-c1-0-1000-plan.md`.** Negative N^2 kept (not clipped) + per-profile diagnostics. Hard stop at Step 2b: user manually reviews
 `ebus_core/baroclinic_modes.py` + `test_baroclinic_modes.py` before any driver / real-data run. Steps done are logged in recentactions; this entry shrinks as they finish.
+**User 2026-11-15:** Step 2b manual review is DEFERRED until after the kernel redo [d91c4e7] runs the solver on 2015 casts; review stays owed. Results until then are provisional.
 **Status 2026-10-26 end of day:** Steps 0, 1, 2, 2a DONE and committed (default solver = sparse; 20 tests; full suite 162). NOW AT Step 2b: user reviews both
 files (both solvers; saved evidence in `AEResults/aelogs/c1_solver_review_2026-10-26/`). REMAINING after user says review is done: Step 3 driver
 `ArgoEBUSCloud/compute_profile_c1.py` + real 2015 run (c1 0-1000, dist to coast, truncation check c1_1000/c1_2000 on the 710 deep profiles,
@@ -42,20 +79,9 @@ Report: `ae_plans/agy_research_reports/2026-10-08_argo_mld_pycnocline_and_barocl
 **Open decisions:** period; coastal vs offshore split given Argo coverage; whether the same pull also delivers spiciness and isopycnal depth. Science calls: user + Antigravity (ask it to argue against, require citations).
 
 ---
-## 2026-10-07 — [PRIORITY 1 after [98b22bd] and [7b1e4c8], user 2026-10-08; restored 2026-10-26 after AGU [7b66a68] cancelled] Migrate env management to Docker + uv; remove conda  (NOT STARTED, NOT APPROVED, needs brainstorm + detailed plan)
-
-**Goal (user, 2026-10-07):** convert everything to Docker and uv as much as possible. Remove conda.
-**Scope to inventory first (read-only, no edits):** every `conda run -n ebus-cloud-env` reference (CLAUDE.md, global rules, docs, README, `configs/README.md`, manifest env capture in `ebus_core/manifest.py`, tests, scripts),
-env spec files (`environment*.yml` etc.), Coiled software-env definitions (Coiled workers may need a Docker image or pip/uv-built env instead of conda), cartopy/GEOS/PROJ system deps (the usual reason conda was used; must go in the Dockerfile via apt).
-**Open decisions (ask user, do not pick silently):** (1) uv project layout (`pyproject.toml` + `uv.lock`) vs `requirements.txt`; (2) what runs in Docker (everything, or only CI/Coiled/prod runs with uv locally for dev);
-(3) Coiled: custom Docker image vs `coiled` package-sync; (4) manifest "conda env" capture becomes uv lock hash / image digest; (5) update the "Always use `ebus-cloud-env`" hard-won rule and lessons file once done.
-**Hard stops:** no branch creation, no file/env deletion (including the conda env itself), no implementation until the plan is approved in full. Tie-in: this is the MLOps "C-tier" (Docker) item from the 2026-04-25 spec.
-**Also fold in (from lint sweep [e4b07a2], user 2026-10-12):** commit a ruff config (lint used `uvx ruff@0.6.9`, default rules + W605, excludes `.worktrees,.git-backup,ArgoData,AEResults`) + pre-commit/CI hook.
-Add `argopy` to the env spec: `ArgoHeatContentDataCollater.py` needs it and it is absent from `ebus-cloud-env` (only in the `oceanography` env).
-
----
-## 2026-10-12 — [4bd0c8a] [NEXT SESSION, user approved direction 2026-10-12] Test gaps found during lint sweep (from [e4b07a2])
-Present a detailed test plan first (protocol), then implement both.
+## 2026-10-12 — [4bd0c8a] [user 2026-11-14: keep DM tests + `compare_kernels` on the books as needed, but kernels have not paid off yet; lower urgency] [PLAN DRAFTED 2026-11-05, saved for later by user, NOT APPROVED; remind user] Test gaps found during lint sweep (from [e4b07a2])
+**Plan: `.claude/plans/test-gaps-compare-kernels-cli-plan.md`** (CLI fix via `cwd=` repo root + 9 tests for `compare_kernels.py`). Bug reproduced 2026-11-05: `-k cli` 8 passed from root, 7 failed from inside `ArgoEBUSCloud/`.
+Flagged in plan, not fixed: `dm_test` may use h = lag (4) in the HLN factor where the paper gives h = 5 (from memory, verify), and Bartlett weights (DM/HLN use equal weights). Plan's Monte Carlo size test measures both.
 1. `compare_kernels.py` (DM + HLN harness for Rossby vs plain GPR) has no tests. Add a small synthetic test before trusting its verdicts.
 2. CLI tests in `ArgoEBUSCloud/test_mlops_foundation.py` (~:1093 onward) call root-relative `ArgoEBUSCloud/aebus_cli.py`. 7 fail spuriously if pytest runs from inside `ArgoEBUSCloud/`.
    Fix: anchor the path to `__file__`. Until then run `conda run -n ebus-cloud-env python -m pytest ArgoEBUSCloud -q` from the repo root (baseline 142 passed).
@@ -72,7 +98,7 @@ Tanh-fit spike (a) failed to find the step; threshold MLDs are fragile on weak-g
 **D1 DECIDED (user, 2026-10-26): (a) c1 over 0-1000 dbar for every profile.** Plan [98b22bd] `.claude/plans/rossby-c1-0-1000-plan.md` APPROVED 2026-10-26, in progress (top of this file).
 
 ---
-## 2026-10-07 — [IN PROGRESS, plan APPROVED] `profile_pull` config kind + Holte per-profile MLD comparison
+## 2026-10-07 — [0a434b0] [IN PROGRESS, plan APPROVED] `profile_pull` config kind + Holte per-profile MLD comparison
 **Plan: `.claude/plans/okay-i-agee-with-merry-wall.md`.** DONE 2026-10-07: A1-A7 and B1 (see recentactions; 119 tests pass, 2015 pull reproduced 715,942 / 2,291 / 55). COMMITTED: A-part code in 3f23ede, docs + config in 571dd88.
 Also DONE 2026-10-07: B2/B3 Holte per-profile comparison (93.5% match, our B MLD ~1 dbar shallower than Holte dt_mld, agrees with their hybrid da_mld within ~1 dbar) and clean `ebus_core/profile_mld.py` (user chose this over copying scripts). COMMITTED: profile_mld.py, compare_holte_mld.py and both test files in 1b3ab1d.
 **REMAINING:** (1) DONE 2026-10-08 [b7e2a41] worst-disagreement investigation (weak-gradient/barrier-layer profiles; method difference, not a bug); (2) B4 gridded climatology comparison (Holte monthlyclim + de Boyer v2023) = separate approval;
@@ -81,7 +107,7 @@ Stay on branch `feat/rossby_deform_radius_gp`. No S3/Coiled, no deletes, no new 
 Steps done are logged in `AE_claude_recentactions.md`; this entry shrinks as they finish.
 
 ---
-## 2026-09-20 — [ACTIVE DIRECTION, was top] Rossby-radius (R_d) kernel  (branch `feat/rossby_deform_radius_gp`; brainstorm in progress, NOT approved for code)
+## 2026-09-20 — [a69efb5] [ACTIVE DIRECTION, was top] Rossby-radius (R_d) kernel  (branch `feat/rossby_deform_radius_gp`; brainstorm in progress, NOT approved for code)
 
 **Live plan (user's pasted sketch kept verbatim + task order + CV ruling): `.claude/plans/rossby-radius-kernel-plan.md`. Keep it current.**
 Goal: replace the unstable distance-to-coast Gibbs lengthscale with R_d = c1/f from per-profile Argo stratification. DuckDB parts deferred.
@@ -123,7 +149,7 @@ Matern-0.5-like, formula is squared-exponential); delete `origin/feat/github-pag
 
 ---
 
-## 2026-09-17 — [#2] `d_transition_km` (d_0) is not a reliably identified parameter — do not report per-layer d_0 medians as a physical claim
+## 2026-09-17 — [72333ab] [#2] `d_transition_km` (d_0) is not a reliably identified parameter — do not report per-layer d_0 medians as a physical claim
 
 **Status 2026-09-18:** multi-year evidence collected, sweep only sanity-run once. Full record in
 `AE_claude_recentactions.md` (2026-09-18 entry). Summary:
@@ -175,7 +201,7 @@ grounded in domain's actual max dist_to_coast of 1404.8km) and `vertical_delta_a
 
 ---
 
-## 2026-09-18 — [#3] Loose ends from the 2010-2020 d_0 session (small, forward-looking)
+## 2026-09-18 — [cdd06c5] [#3] Loose ends from the 2010-2020 d_0 session (small, forward-looking)
 
 1. **Ingest manifests have no S3 info:** `run_ingestion_pipeline` (`02_ae_cloud_run.py:173`) returns `{}`, so
    `run_ingestion` records `s3_path: null` and no etag/size (pre-existing; still true 2026-10-08). Offered to fix; user has not answered.
@@ -185,7 +211,7 @@ grounded in domain's actual max dist_to_coast of 1404.8km) and `vertical_delta_a
 
 ---
 
-## 2026-08-30 — [ACTIVE #-2] Engine test coverage: only `test_pipeline.py` left
+## 2026-08-30 — [e66a2df] [ACTIVE #-2] Engine test coverage: only `test_pipeline.py` left
 
 **Status 2026-10-08:** all 6 planned suites exist (GibbsKernel, thermodynamics golden values, config->dispatch, ERDDAP URL,
 repo layout, signature drift = `test_pipeline_entrypoints_share_first_five_param_contract`, `test_mlops_foundation.py:1039`, commit 9a40339).
@@ -195,7 +221,7 @@ not pytest, not in CI) into the pytest run as a trimmed offline version, or repl
 
 ---
 
-## 2026-07-17 — [ACTIVE #0] Resume LinkedIn post on Gibbs kernel results
+## 2026-07-17 — [f03d5dc] [ACTIVE #0] Resume LinkedIn post on Gibbs kernel results
 
 **Status:** Paused mid-session 19 (time_ls investigation resolved; Antigravity reviewed the Gibbs results 2026-07-17).
 **Caution (2026-10-08):** the RMSRE numbers come from random-bin CV, likely optimistic (user HARD RULING 2026-09-20: LOFO + k-fold).
@@ -216,7 +242,7 @@ Last updated: 2026-07-17 (session 19)
 
 ---
 
-## 2026-05-26 — [ACTIVE #2] Update github.io portfolio with Gibbs results
+## 2026-05-26 — [b93bf47] [ACTIVE #2] Update github.io portfolio with Gibbs results
 
 Gemini/Antigravity sign-off DONE 2026-07-17 (audit in `AE_gemini_recentactions.md`); `docs/index.html:451` still says "v2: In Progress".
 **Caution (2026-10-08):** same random-bin CV caveat as the LinkedIn item; d_0 item [#2] blocks the vertical-fingerprint narrative. Update `docs/index.html`:
@@ -231,18 +257,18 @@ Last updated: 2026-05-26 (session 17)
 
 ## Priority 3: Analysis and Comparison
 
-- [ ] **Seasonal Anisotropy Report**
+- [ ] [cf98940] **Seasonal Anisotropy Report**
   - From the Skin Layer audit, compare Jan vs. Aug Anisotropy Ratios
   - Already partially done: confirmed ratio ~0.36 Jan, ~0.49 Aug from 2015 logs
   - Formalize this into a plot showing ratio vs. month for a full year
 
-- [ ] **Longer-term Vertical Sandwich Analysis** — extend `vertical_delta_analysis.py`
+- [ ] [8aca047] **Longer-term Vertical Sandwich Analysis** — extend `vertical_delta_analysis.py`
   (currently single-year californiav3 2015) to a multi-year time series, Source vs.
   Background. Scope (year range, whether new multi-year ingestion runs are needed) not
   yet decided — pending its own approved plan. **Blocks SST cross-validation below** (user
   decision 2026-09-16: do this first).
 
-- [ ] **SST Cross-Validation: Argo Surface vs. Satellite SST** — **deferred until the
+- [ ] [d6a356b] **SST Cross-Validation: Argo Surface vs. Satellite SST** — **deferred until the
   longer-term Vertical Sandwich analysis above is done.**
   - Collocate Argo Skin Layer (0–100m) binned temperature against OISST or MUR SST
     for the California region, 2015.
