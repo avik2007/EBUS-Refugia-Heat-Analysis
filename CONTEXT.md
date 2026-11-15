@@ -1,14 +1,14 @@
 # Session Context (2026-11-15)
 
 ## Current Task
-Kernel redo [d91c4e7] finished: Matern vs Gibbs vs Rossby scored on unseen floats, 2015. Results await the user.
+Kernel redo and the 2002-2025 wave-speed record are finished and committed. Next: plan multi-year layer maps and trends [48a9316].
 
 ## Key Decisions
-- Matern beats Gibbs and Rossby on unseen floats in all 3 layers; old Gibbs win came from Matern's 45 d time cap.
-- Rossby-radius kernel failed its pass condition (provisional, c1 solver unreviewed).
-- Nothing committed; stale Gibbs claims in the 2026-11-14 results file and `docs/index.html` not edited.
+- Matern (time cap lifted) is the kernel for heat-content maps; Rossby-radius kernel dropped.
+- LOFO (leave-one-float-out) + k-fold mandatory in every year for every model and prior (user hard ruling).
+- Record starts 2002; trend-map plan must cover spice and a literature audit of the layer-trend framing.
 
 ## Next Steps
-- Show `argo_claude_actions/2026-11-15_kernel_redo_results.md`; user picks the kernel (todo [16104f9]).
-- Ask user about the 2001-2025 Rossby record launch [e7a40b2].
-- Older top items still open: snapshot fix review [3b7f1d2], show 2026-11-14 results [5c2e9b7].
+- Brainstorm + plan [48a9316] with the user: years, trend method, priors to test (anomaly from climatology first), literature audit scope.
+- Leftovers [16104f9]: anisotropy claim on public page, ruff style findings, snapshot-fix loose ends.
+- Wave-speed solver review by the user [98b22bd] still owed; all Rossby numbers provisional until then.
