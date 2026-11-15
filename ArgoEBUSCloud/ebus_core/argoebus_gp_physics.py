@@ -1807,222 +1807,141 @@ def plot_kriging_snapshot(
     df_raw: pd.DataFrame,
     results_df: pd.DataFrame,
     target_date: float,
-    # --- CONFIG ---
-    feature_cols: list[str] = ['lat_bin', 'lon_bin'],  # Must match what you ran analysis with
-    target_col: str = 'ohc_per_m',
-    time_col: str = 'time_bin',  # The column name in df_raw
-    window_size_days: float = 90,
+    *,
+    kernel_type: str,
+    window_size_days: float,
+    gibbs_params: dict[str, Any] | None = None,
     grid_res: float = 0.5,
     cmap: str = 'magma_r',
-    # --- LABEL CONFIG ---
-    # units_label: SI unit string shown on colorbars.
-    # If None, auto-detected: ohc_per_m -> J/m², temperature -> °C.
-    # time_epoch: the reference date (datetime.date) that window_center
-    # is measured from. Used to convert numeric center to a readable
-    # "Month YYYY" string for the plot title.
-    units_label: str | None = None,
-    time_epoch: dt.date | None = None,
 ) -> plt.Figure | None:
+    """Draw the REAL fitted kernel's OHC map and 1-sigma map for the window nearest a date.
+
+    PIPELINE: takes the results table of `analyze_rolling_correlations` (the audit CSV rows).
+    Called once per window by `run_diagnostic_inspection` in 05_ae_update_tomatern0.5.py (and so by
+    07_ae_deeper_layers.py and the config runner), which saves each figure as a snapshot PNG.
+
+    WHY (rewritten 2026-11-14, task [a90c2e7]): the old version predicted every kernel with a fixed
+    RBF proxy, on a 90 d data slice while fits used 45 d, and dropped the time dimension, so no
+    snapshot ever showed the fitted Matern or Gibbs kernel. This version rebuilds the fitted GP
+    exactly (no refit) with the shared, replay-proven functions in ebus_core/fitted_kernel_maps.py.
+
+    METHOD: pick the results row whose window_center is nearest target_date; take the bins in that
+    row's fit window [window_start, window_start + window_size_days); rebuild the kernel at its
+    audited values; condition on those bins; predict at window centre on a grid over the full layer
+    extent. Color limits come from ocean cells only, so hidden land cells cannot stretch them.
+
+    INPUTS:
+        df_raw: binned parquet for one layer; lat_bin, lon_bin (deg), time_bin (days since
+            1999-01-01), ohc_per_m (J/m^3), and dist_to_coast_km (km) for Gibbs.
+        results_df: results of analyze_rolling_correlations run in 3D mode; window_start and
+            window_center (days since 1999-01-01), noise_val, plus the kernel's fitted values.
+        target_date: day (days since 1999-01-01); the window centred nearest it is drawn.
+        kernel_type: 'matern0.5' or 'gibbs', the kernel the results were fitted with.
+        window_size_days: the fit window width (days). Must equal the value given to
+            analyze_rolling_correlations; there is deliberately no default.
+        gibbs_params: GibbsKernel settings from the config; l_min_km and l_max_km (km) are read,
+            since they are fixed config values that the results table does not store. Gibbs only.
+        grid_res: map cell size (deg of lat/lon; map coordinates, not a length scale).
+        cmap: matplotlib colormap for the mean map.
+
+    OUTPUT: two-panel figure (mean, 1-sigma, both J/m^3) for the caller to save and close, or None
+    when the window has fewer than 10 bins. The title states the fitted length scales in km.
+    Raises ValueError for any other kernel, for results without a fitted time scale (old 2D runs),
+    and for Gibbs without gibbs_params.
+
+    CAVEATS: hyperparameters were fit on the 90% training split while the map conditions on all
+    window bins. Sigma includes the fitted WhiteKernel noise. Std-Z and noise were tuned on the
+    held-out bins (see analyze_rolling_correlations), so the noise behind sigma is not independent.
     """
-    PIPELINE: TAKES OUTPUT FROM ArgoGPR.analyze_rolling_correlations()
-
-    Diagnostic Tool: Reconstructs a GP model for a specific date using TUNED parameters
-    and plots a spatial map with error bars.
-
-    Unlike 'produce_kriging_map' (which uses a moving neighborhood for mass production),
-    this function performs 'Windowed Global Kriging'. It fits a single GP to ALL data
-    in the time window. This is ideal for inspecting the physics and quality of your
-    tuned parameters, but does not scale to thousands of points.
-
-    Parameters:
-    -----------
-    df_raw : pd.DataFrame
-        The full source dataset (must contain lat, lon, time, target).
-    results_df : pd.DataFrame
-        The output of 'analyze_rolling_correlations'. Used to look up the
-        optimal Length Scales and Noise for the specific date.
-    target_date : float
-        The specific time (in days) you want to visualize. The function finds
-        the closest analysis window in results_df.
-    grid_res : float
-        Resolution of the output map in degrees (e.g., 0.5 deg).
-    feature_cols : list[str]
-        [lat, lon] columns in degrees, same order as in the analysis.
-    target_col : str
-        The kriged field (e.g. ohc_per_m).
-    time_col : str
-        Time column of df_raw, in days (time_bin = days since 1999-01-01).
-    window_size_days : float
-        Width of the data slice around the window centre, in days.
-    cmap : str
-        Matplotlib colormap for the mean map.
-    units_label, time_epoch :
-        Colorbar unit string and window_center reference date (see the comments in the signature).
-
-    Returns:
-    --------
-    plt.Figure | None
-        The two-panel figure (mean and 1-sigma maps) for the caller to save and close, or None
-        when the window has fewer than 10 points.
-    """
+    # Lazy import: fitted_kernel_maps imports GibbsKernel from this module, so importing it at the
+    # top of this file would be circular.
+    from ebus_core.fitted_kernel_maps import make_map_grid, predict_maps, window_slice
 
     # ---------------------------------------------------------
-    # 1. PARAMETER LOOKUP (The Bridge)
+    # 1. CHECK THE RESULTS CAN BE REBUILT
     # ---------------------------------------------------------
-    # The results_df does not have 'time_days'. It has 'window_center'.
-    # We find the row in results_df closest to the user's requested target_date.
-    
-    if 'window_center' not in results_df.columns:
-        raise ValueError("results_df must contain 'window_center'. Did you run analyze_rolling_correlations?")
-
-    # Calculate time distance to every analyzed window
-    time_diffs = (results_df['window_center'] - target_date).abs()
-    closest_idx = time_diffs.idxmin()
-    best_params = results_df.loc[closest_idx]
-    
-    center_val = best_params['window_center']
-    print("🎨 PLOTTING SNAPSHOT")
-    print(f"   Target Date: {target_date}")
-    print(f"   Using Tuned Window: {center_val:.1f} (Diff: {time_diffs.min():.1f} days)")
-    
-    # ---------------------------------------------------------
-    # 2. SLICE RAW DATA (The "Time Capsule")
-    # ---------------------------------------------------------
-    # We slice df_raw using the 'time_col' (e.g. 'time_days') 
-    # based on the window size centered at the parameter time.
-    
-    t_min = center_val - (window_size_days/2)
-    t_max = center_val + (window_size_days/2)
-    
-    mask = (df_raw[time_col] >= t_min) & (df_raw[time_col] < t_max)
-    df_window = df_raw[mask].copy()
-    
-    print(f"   Sliced {len(df_window)} points from {time_col} [{t_min:.0f} to {t_max:.0f}]")
-    
-    if len(df_window) < 10:
-        print("   ❌ Not enough data in this window to plot.")
-        return
+    if kernel_type not in ('matern0.5', 'gibbs'):
+        raise ValueError(
+            f"plot_kriging_snapshot rebuilds only 'matern0.5' or 'gibbs', got {kernel_type!r}."
+        )
+    is_gibbs = kernel_type == 'gibbs'
+    # Columns the rebuild reads. A missing time scale means an old 2D run.
+    fitted_cols = (['d_transition_km', 'k_steepness', 'anisotropy_ratio', 'time_ls_days'] if is_gibbs
+                   else ['scale_lat_bin', 'scale_lon_bin', 'scale_time_bin'])
+    missing = [c for c in ['window_start', 'window_center', 'noise_val'] + fitted_cols
+               if c not in results_df.columns]
+    if missing:
+        raise ValueError(
+            f"results_df lacks {missing}. Only 3D results (with a fitted time scale) can be "
+            "rebuilt; 2D results are not supported."
+        )
+    if is_gibbs and (gibbs_params is None or not {'l_min_km', 'l_max_km'} <= set(gibbs_params)):
+        raise ValueError("kernel_type='gibbs' needs gibbs_params with l_min_km and l_max_km (km).")
 
     # ---------------------------------------------------------
-    # 3. PREPARE GP & SCALING
+    # 2. PICK THE WINDOW AND SLICE ITS FIT BINS
     # ---------------------------------------------------------
-    # We must replicate the exact scaling used during analysis
-    X = df_window[feature_cols].values
-    y = df_window[target_col].values
-    
-    scaler_X = StandardScaler()
-    scaler_y = StandardScaler()
-    X_scaled = scaler_X.fit_transform(X)
-    y_scaled = scaler_y.fit_transform(y.reshape(-1, 1)).flatten()
-    
+    row = results_df.loc[(results_df['window_center'] - target_date).abs().idxmin()]
+    # Same half-open interval the fit used, so the map conditions on exactly the fitted bins.
+    df_slice = window_slice(df_raw, row['window_start'], window_size_days)
+    print(f"Snapshot ({kernel_type}): window_center {row['window_center']:.1f}, {len(df_slice)} bins")
+    if len(df_slice) < 10:
+        print("   Not enough data in this window to plot.")
+        return None
+
     # ---------------------------------------------------------
-    # 4. RECONSTRUCT KERNEL (Physical -> Math Units)
+    # 3. PREDICT WITH THE REAL FITTED KERNEL
     # ---------------------------------------------------------
-    # The GP needs "Scaled Lengths". The results_df has "Physical Lengths".
-    # Logic: results_df has columns named f"scale_{col}" (e.g., scale_lat)
-    
-    learned_scales = []
-    for i, col in enumerate(feature_cols):
-        scale_col_name = f'scale_{col}'
-        if scale_col_name not in best_params:
-            raise KeyError(f"results_df is missing '{scale_col_name}'. Check your feature_cols.")
-            
-        phys_val = best_params[scale_col_name]
-        data_std = scaler_X.scale_[i]
-        
-        # Convert back to optimizer units
-        scaled_val = phys_val / data_std
-        learned_scales.append(scaled_val)
-        print(f"   Dim '{col}': Phys={phys_val:.2f} -> Scaled={scaled_val:.2f}")
+    grid = make_map_grid(df_raw, grid_res)
+    mean, sigma = predict_maps(df_slice, row, kernel_type, gibbs_params or {}, grid, window_size_days)
+    # Land cells are predicted but hidden; keep them out of the color limits.
+    mean_limits = (float(mean[grid.is_ocean].min()), float(mean[grid.is_ocean].max()))
+    sigma_max = float(sigma[grid.is_ocean].max())
 
-    noise_val = best_params['noise_val']
-
-    # Build Fixed Kernel (We do NOT re-fit/optimize parameters, we just use them)
-    k = ConstantKernel(1.0, "fixed") * \
-        RBF(length_scale=learned_scales, length_scale_bounds="fixed") + \
-        WhiteKernel(noise_level=noise_val, noise_level_bounds="fixed")
-    
-    gp = GaussianProcessRegressor(kernel=k, optimizer=None)
-    gp.fit(X_scaled, y_scaled)
-    
     # ---------------------------------------------------------
-    # 5. GENERATE PREDICTION GRID
+    # 4. TITLE: FITTED LENGTH SCALES IN KM, REAL WINDOW DATES
     # ---------------------------------------------------------
-    lat_min, lat_max = df_raw[feature_cols[0]].min(), df_raw[feature_cols[0]].max()
-    lon_min, lon_max = df_raw[feature_cols[1]].min(), df_raw[feature_cols[1]].max()
-    
-    lat_grid = np.arange(lat_min, lat_max, grid_res)
-    lon_grid = np.arange(lon_min, lon_max, grid_res)
-    LON, LAT = np.meshgrid(lon_grid, lat_grid)
-    
-    # Flatten for prediction
-    X_grid = np.column_stack([LAT.ravel(), LON.ravel()])
-    X_grid_scaled = scaler_X.transform(X_grid)
-    
-    print("   🔮 Kriging (Predicting on Grid)...")
-    y_pred_scaled, y_std_scaled = gp.predict(X_grid_scaled, return_std=True)
-    
-    # Inverse Transform
-    y_pred = scaler_y.inverse_transform(y_pred_scaled.reshape(-1,1)).reshape(LAT.shape)
-    y_std = (y_std_scaled * scaler_y.scale_[0]).reshape(LAT.shape)
-    
+    km_per_deg = 111.32  # km per degree of latitude
+    mean_lat = float(df_slice['lat_bin'].mean())
+    if is_gibbs:
+        # Gibbs lengths run from l_min (near coast) to l_max (offshore); only the switch is fitted.
+        scales = (f"Gibbs: l {gibbs_params['l_min_km']:.0f}-{gibbs_params['l_max_km']:.0f} km, "
+                  f"d_0 {row['d_transition_km']:.0f} km, lat/lon ratio {row['anisotropy_ratio']:.2f}, "
+                  f"time {row['time_ls_days']:.0f} d")
+    else:
+        # The Matern fit works in degrees; a degree of longitude shrinks with cos(latitude), so
+        # convert at the window's mean latitude.
+        lat_km = row['scale_lat_bin'] * km_per_deg
+        lon_km = row['scale_lon_bin'] * km_per_deg * np.cos(np.radians(mean_lat))
+        scales = (f"Matern 0.5: lat {lat_km:.0f} km, lon {lon_km:.0f} km (at {mean_lat:.1f}N), "
+                  f"time {row['scale_time_bin']:.0f} d")
+    start = dt.date(1999, 1, 1) + dt.timedelta(days=float(row['window_start']))
+    end = start + dt.timedelta(days=float(window_size_days))  # exclusive
+    title = f"{scales}\nFit window {start.isoformat()} to {end.isoformat()}, map at window centre"
+
     # ---------------------------------------------------------
-    # 6. PLOT WITH CARTOPY
+    # 5. PLOT: MEAN AND 1-SIGMA
     # ---------------------------------------------------------
-
-    # --- LABEL SETUP ---
-    # Auto-detect SI units from target column name if not explicitly provided.
-    # ohc_per_m is stored in Joules per square meter (J/m²); temperature in °C.
-    if units_label is None:
-        units_label = "J/m²" if "ohc" in target_col else "°C"
-
-    # Convert the numeric window center (days since epoch) to a human-readable
-    # "Month YYYY" string for the title. Falls back to the raw number if no
-    # epoch is provided, which matches legacy behavior.
-    if time_epoch is None:
-        # Default epoch used throughout this pipeline: 1999-01-01
-        from datetime import date as _date
-        time_epoch = _date(1999, 1, 1)
-
-    from datetime import date as _date, timedelta as _timedelta
-    # center_val is days since time_epoch — convert to a calendar date
-    center_date = time_epoch + _timedelta(days=float(center_val))
-    # Format as "August 2015" for a clean, unambiguous title
-    window_label = center_date.strftime("%B %Y")
-
-    fig = plt.figure(figsize=(15, 6))
-
-    # --- PLOT A: MEAN ---
-    ax1 = fig.add_subplot(1, 2, 1, projection=ccrs.PlateCarree())
-    ax1.set_extent([lon_min, lon_max, lat_min, lat_max], crs=ccrs.PlateCarree())
-    ax1.add_feature(cfeature.LAND, zorder=100, edgecolor='k', facecolor='lightgray')
-    ax1.add_feature(cfeature.COASTLINE, zorder=101)
-    ax1.gridlines(draw_labels=True, linestyle='--')
-
-    mesh1 = ax1.pcolormesh(LON, LAT, y_pred, transform=ccrs.PlateCarree(), cmap=cmap, shading='auto')
-    # Colorbar label shows the physical quantity with SI units.
-    # "OHC per m" is the column name rendered in readable form; J/m² is the SI unit.
-    plt.colorbar(mesh1, ax=ax1, label=f"OHC per m ({units_label})")
-    ax1.scatter(df_window[feature_cols[1]], df_window[feature_cols[0]], c='green', s=15, marker='x', alpha=0.5, label='Argo Profiles')
-    # Short title avoids overlapping the colorbar label; window_label gives the
-    # actual calendar month rather than an opaque numeric offset.
-    ax1.set_title(f"Predicted Map: {window_label}")
-
-    # --- PLOT B: UNCERTAINTY ---
-    ax2 = fig.add_subplot(1, 2, 2, projection=ccrs.PlateCarree())
-    ax2.set_extent([lon_min, lon_max, lat_min, lat_max], crs=ccrs.PlateCarree())
-    ax2.add_feature(cfeature.LAND, zorder=100, edgecolor='k', facecolor='lightgray')
-    ax2.add_feature(cfeature.COASTLINE, zorder=101)
-    ax2.gridlines(draw_labels=True, linestyle='--')
-
-    mesh2 = ax2.pcolormesh(LON, LAT, y_std, transform=ccrs.PlateCarree(), cmap='Reds', shading='auto', vmin=0)
-    # Uncertainty is the GP posterior std dev in the same physical units as the
-    # predicted field (inverse-transformed from scaled space), so the unit label matches.
-    plt.colorbar(mesh2, ax=ax2, label=rf"1$\sigma$ Uncertainty ({units_label})")
-    ax2.scatter(df_window[feature_cols[1]], df_window[feature_cols[0]], c='green', s=15, marker='o', alpha=0.3)
-    ax2.set_title(f"Uncertainty: {window_label}")
-
-    #plt.show()
+    plate = ccrs.PlateCarree()
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6.5), subplot_kw={'projection': plate})
+    extent = [grid.lon.min(), grid.lon.max(), grid.lat.min(), grid.lat.max()]
+    for ax in (ax1, ax2):
+        ax.set_extent(extent, crs=plate)
+        ax.add_feature(cfeature.LAND, zorder=100, edgecolor='k', facecolor='lightgray')
+        ax.add_feature(cfeature.COASTLINE, zorder=101)
+        ax.gridlines(draw_labels=True, linestyle='--')
+    mesh1 = ax1.pcolormesh(grid.lon, grid.lat, mean, transform=plate, cmap=cmap, shading='auto',
+                           vmin=mean_limits[0], vmax=mean_limits[1])
+    # ohc_per_m is energy per unit volume (J/m^3), argoebus_thermodynamics.py:287.
+    plt.colorbar(mesh1, ax=ax1, label="OHC per m (J/m³)")
+    ax1.scatter(df_slice['lon_bin'], df_slice['lat_bin'], c='green', s=15, marker='x', alpha=0.5)
+    ax1.set_title("Prediction")
+    mesh2 = ax2.pcolormesh(grid.lon, grid.lat, sigma, transform=plate, cmap='Reds', shading='auto',
+                           vmin=0.0, vmax=sigma_max)
+    plt.colorbar(mesh2, ax=ax2, label=r"1$\sigma$ uncertainty (J/m³)")
+    ax2.scatter(df_slice['lon_bin'], df_slice['lat_bin'], c='green', s=15, marker='o', alpha=0.3)
+    ax2.set_title(r"1$\sigma$ uncertainty")
+    fig.suptitle(title)
     return fig
 
 

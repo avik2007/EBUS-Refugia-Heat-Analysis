@@ -82,7 +82,7 @@ def run_diagnostic_inspection(region: str = "california", lat_step: float = 0.5,
         anisotropy_*) built by the runner; only used when kernel_type == "gibbs".
         date_start, date_end -- analysis year as datetime.date; None keeps the registry default.
         **_ -- extra runner kwargs, accepted and ignored.
-    OUTPUT: None. Writes AEResults/aeplots/snapshot_<output_run_id>/ (2D snapshots) and
+    OUTPUT: None. Writes AEResults/aeplots/snapshot_<output_run_id>/ (real-kernel snapshots at window centre) and
         AEResults/aelogs/<output_run_id>/ (audit CSV, CV pickle, physics PNGs), where
         output_run_id = run_id + kernel suffix (e.g. "_3dmatern_w45") + run_suffix. Prints an
         RMSRE / Std-Z summary. Returns early with a printed message if the parquet cannot be read.
@@ -182,14 +182,16 @@ def run_diagnostic_inspection(region: str = "california", lat_step: float = 0.5,
     print(f"Saving kriging snapshots to: {plot_dir}")
 
     for target_t in results_df['window_center']:
-        # plot_kriging_snapshot requires mode='2D' feature_cols (spatial only).
-        # The time dimension is used in training but not in the 2D map output.
+        # Draws the real fitted kernel (fixed 2026-11-14, [a90c2e7]; it used an RBF proxy before).
+        # window_size_days must equal the 45 passed to analyze_rolling_correlations above, and
+        # gibbs_params supplies the fixed l_min_km/l_max_km the results table does not store.
         fig = plot_kriging_snapshot(
             df_raw=df,
             results_df=results_df,
             target_date=target_t,
-            feature_cols=['lat_bin', 'lon_bin'],
-            time_col='time_bin',
+            kernel_type=kernel_type,
+            window_size_days=45,
+            gibbs_params=gibbs_params,
             grid_res=0.25
         )
 

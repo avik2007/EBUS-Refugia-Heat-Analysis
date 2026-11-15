@@ -6,7 +6,8 @@ This tool rebuilds the GPs actually fitted, without refitting, and draws them si
 
 STATUS/USAGE: new 2026-11-03, todo [d4a17f3], plan `.claude/plans/real-kernel-comparison-maps-plan.md`.
 Run by hand: `conda run -n ebus-cloud-env python ArgoEBUSCloud/plot_real_kernel_maps.py`. Nothing else
-calls it. It does not replace `plot_kriging_snapshot` and changes no pipeline code.
+calls it. Since 2026-11-14 ([a90c2e7]) its rebuild functions live in `ebus_core/fitted_kernel_maps.py`,
+shared with the fixed `plot_kriging_snapshot`, which now draws the real kernel too.
 
 METHOD: read existing audit CSVs and the binned parquet; rebuild each fitted GP at its audited
 hyperparameters with optimizer=None; replay the pipeline's train/test split and refuse to render unless
@@ -20,36 +21,30 @@ structure in the Gibbs row is not a physical d_0 claim. Scores remain random-bin
 """
 import os
 from datetime import date, timedelta
-from typing import NamedTuple
 
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
-import cartopy.io.shapereader as shpreader
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import shapely
 import yaml
 from sklearn.gaussian_process import GaussianProcessRegressor
-from sklearn.gaussian_process.kernels import ConstantKernel, Kernel, Matern, WhiteKernel
+from sklearn.gaussian_process.kernels import Kernel
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 
-from ebus_core.ae_utils import calculate_dist_to_coast, get_ae_config
-from ebus_core.argoebus_gp_physics import GibbsKernel, _lonlat_to_local_km
-
-
-class MapGrid(NamedTuple):
-    """Prediction grid shared by both kernels, so their maps are cell-for-cell comparable.
-
-    lat, lon: cell coordinates (deg), 2D. dist_km: distance to coast (km), 2D, needed by Gibbs only.
-    is_ocean: True on ocean cells, 2D; land cells get predictions but are hidden on the map.
-    """
-
-    lat: np.ndarray
-    lon: np.ndarray
-    dist_km: np.ndarray
-    is_ocean: np.ndarray
+from ebus_core.ae_utils import get_ae_config
+# The rebuild functions moved to ebus_core 2026-11-14 ([a90c2e7]) so plot_kriging_snapshot shares them.
+# Re-imported here so this script and test_real_kernel_maps.py keep their names unchanged.
+from ebus_core.fitted_kernel_maps import (  # noqa: F401  (ocean_mask is re-exported for the tests)
+    MapGrid,
+    build_gibbs_model,
+    build_matern_model,
+    make_map_grid,
+    ocean_mask,
+    predict_maps,
+    window_slice,
+)
 
 
 def check_windows_match(matern_audit: pd.DataFrame, gibbs_audit: pd.DataFrame) -> None:
@@ -65,91 +60,6 @@ def check_windows_match(matern_audit: pd.DataFrame, gibbs_audit: pd.DataFrame) -
     for column in ("window_start", "n_bins"):
         if not np.array_equal(matern_audit[column].values, gibbs_audit[column].values):
             raise ValueError(f"Audits disagree on {column}")
-
-
-def window_slice(df: pd.DataFrame, window_start: float, window_size_days: float) -> pd.DataFrame:
-    """Return the bins inside one rolling window, using the pipeline's half-open interval.
-
-    Why: must select exactly what `analyze_rolling_correlations` used, or the rebuild would differ.
-    df: binned parquet; time_bin in days since 1999-01-01. window_start: first day (days since
-    1999-01-01). window_size_days: window width (days).
-    Output: rows with time_bin in [window_start, window_start + window_size_days).
-    """
-    return df[(df["time_bin"] >= window_start) & (df["time_bin"] < window_start + window_size_days)]
-
-
-def build_matern_model(
-    df_slice: pd.DataFrame, row: pd.Series, window_size_days: float
-) -> tuple[np.ndarray, Kernel, StandardScaler]:
-    """Rebuild the design matrix and fixed Matern(nu=0.5) kernel of one fitted window.
-
-    Why: mirrors the Matern branch of `analyze_rolling_correlations`, so the GP equals the fitted one.
-    df_slice: window bins; lat_bin, lon_bin (deg), time_bin (days since 1999-01-01).
-    row: audit row; scale_lat_bin, scale_lon_bin (deg), scale_time_bin (days), window_center (days since
-        1999-01-01), noise_val (variance in standardised target units).
-    window_size_days: window width (days).
-    Output: X (n, 3) of [scaled lat, scaled lon, normalised time]; the kernel with all values fixed; the
-        spatial scaler, which grid points need so they land in the same units.
-    """
-    half_window = window_size_days / 2.0
-    scaler = StandardScaler()
-    spatial = scaler.fit_transform(df_slice[["lat_bin", "lon_bin"]].values)
-    # Window centre maps to 0 and edges to +/-1, matching time_scaled in the fit.
-    time_scaled = (df_slice["time_bin"].values - row["window_center"]) / half_window
-    X = np.column_stack([spatial, time_scaled])
-    # The audit stores physical scales, so divide by the factors the fit multiplied them by.
-    length_scale = [
-        row["scale_lat_bin"] / scaler.scale_[0],
-        row["scale_lon_bin"] / scaler.scale_[1],
-        row["scale_time_bin"] / half_window,
-    ]
-    kernel = (
-        ConstantKernel(1.0, constant_value_bounds="fixed")
-        * Matern(length_scale=length_scale, length_scale_bounds="fixed", nu=0.5)
-        + WhiteKernel(noise_level=row["noise_val"], noise_level_bounds="fixed")
-    )
-    return X, kernel, scaler
-
-
-def build_gibbs_model(
-    df_slice: pd.DataFrame, row: pd.Series, gibbs_cfg: dict[str, float], window_size_days: float
-) -> tuple[np.ndarray, Kernel]:
-    """Rebuild the design matrix and Gibbs kernel of one fitted window at its audited values.
-
-    Why: mirrors the Gibbs branch of `analyze_rolling_correlations`, so the GP equals the fitted one.
-    df_slice: window bins; lat_bin, lon_bin (deg), time_bin (days since 1999-01-01), dist_to_coast_km (km).
-    row: audit row; d_transition_km (km), k_steepness (1/km), anisotropy_ratio (dimensionless),
-        time_ls_days (days), window_center (days since 1999-01-01), noise_val (standardised variance).
-    gibbs_cfg: l_min_km and l_max_km (km), fixed in the config rather than fitted.
-    window_size_days: window width (days).
-    Output: X (n, 4) of [lat_km, lon_km, normalised time, dist_to_coast_km], and the kernel.
-    """
-    lat_km, lon_km = _lonlat_to_local_km(
-        df_slice["lat_bin"].values,
-        df_slice["lon_bin"].values,
-        df_slice["lat_bin"].mean(),
-        df_slice["lon_bin"].mean(),
-    )
-    time_scaled = (df_slice["time_bin"].values - row["window_center"]) / (window_size_days / 2.0)
-    # GibbsKernel reads coast distance from the last column and never differences it.
-    X = np.column_stack([lat_km, lon_km, time_scaled, df_slice["dist_to_coast_km"].values])
-    # Fitted values must go through the *_init constructor args: sklearn's fit clones the kernel via
-    # get_params, which rebuilds from those args and drops anything set on the live attributes.
-    gibbs = GibbsKernel(
-        l_min_km=gibbs_cfg["l_min_km"],
-        l_max_km=gibbs_cfg["l_max_km"],
-        d_transition_init_km=row["d_transition_km"],
-        k_steepness_init=row["k_steepness"],
-        anisotropy_lat_lon_ratio=row["anisotropy_ratio"],
-        time_ls_init_days=row["time_ls_days"],
-        window_size_days=window_size_days,
-        mode="3D",
-    )
-    kernel = (
-        ConstantKernel(1.0, constant_value_bounds="fixed") * gibbs
-        + WhiteKernel(noise_level=row["noise_val"], noise_level_bounds="fixed")
-    )
-    return X, kernel
 
 
 def replay_audit_scores(X: np.ndarray, y: np.ndarray, kernel: Kernel, test_frac: float) -> tuple[float, float]:
@@ -193,74 +103,6 @@ def assert_replay_ok(table: pd.DataFrame, tol: float = 1e-9) -> None:
             f"Replay differs from audit by {drift.max():.3e} for {worst['kernel']} "
             f"at window_center {worst['window_center']}"
         )
-
-
-def ocean_mask(lat: np.ndarray, lon: np.ndarray) -> np.ndarray:
-    """Flag which points are ocean, using the same Natural Earth 50m land drawn on the maps.
-
-    Why: land cells get predictions but are hidden, so they must not set color limits. Far inland the
-    Gibbs lengthscale and the distance from data grow, which would otherwise stretch the scale.
-    lat, lon: point coordinates (deg), any matching shape.
-    Output: boolean array of the same shape, True on ocean.
-    """
-    land_path = shpreader.natural_earth(resolution="50m", category="physical", name="land")
-    on_land = np.zeros(np.shape(lat), dtype=bool)
-    # Test polygon by polygon rather than unioning them, which can fail on invalid source geometry.
-    for polygon in shpreader.Reader(land_path).geometries():
-        on_land |= shapely.contains_xy(polygon, lon, lat)
-    return ~on_land
-
-
-def make_map_grid(df: pd.DataFrame, grid_res: float) -> MapGrid:
-    """Build the layer's prediction grid over its full bin extent, as the existing snapshots do.
-
-    df: binned parquet for one layer; lat_bin, lon_bin (deg). grid_res: cell spacing (deg).
-    Output: MapGrid. Coast distance uses the function that produced the parquet's dist_to_coast_km, so
-    grid cells and training bins measure distance the same way.
-    """
-    lat = np.arange(df["lat_bin"].min(), df["lat_bin"].max(), grid_res)
-    lon = np.arange(df["lon_bin"].min(), df["lon_bin"].max(), grid_res)
-    grid_lon, grid_lat = np.meshgrid(lon, lat)
-    dist_km = calculate_dist_to_coast(grid_lat.ravel(), grid_lon.ravel()).reshape(grid_lat.shape)
-    return MapGrid(lat=grid_lat, lon=grid_lon, dist_km=dist_km, is_ocean=ocean_mask(grid_lat, grid_lon))
-
-
-def predict_maps(
-    df_slice: pd.DataFrame,
-    row: pd.Series,
-    kernel_type: str,
-    gibbs_cfg: dict[str, float],
-    grid: MapGrid,
-    window_size_days: float,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Predict one kernel's mean and 1-sigma maps at window centre, conditioned on all window bins.
-
-    Why: this is the real fitted kernel, unlike the RBF proxy in `plot_kriging_snapshot`.
-    df_slice: window bins, as for the build_* functions. row: that kernel's audit row.
-    kernel_type: "matern0.5" or "gibbs". gibbs_cfg: l_min_km, l_max_km (km), used by Gibbs only.
-    grid: where to predict. window_size_days: window width (days).
-    Output: (mean, sigma) in J/m^3, grid shape. Sigma includes the fitted WhiteKernel noise, the same
-    quantity Std-Z validated.
-    """
-    flat_lat, flat_lon = grid.lat.ravel(), grid.lon.ravel()
-    # Normalised time 0 is the window centre, so the map is a snapshot at mid-window.
-    time_center = np.zeros(flat_lat.size)
-    if kernel_type == "matern0.5":
-        X, kernel, scaler = build_matern_model(df_slice, row, window_size_days)
-        spatial = scaler.transform(np.column_stack([flat_lat, flat_lon]))
-        X_grid = np.column_stack([spatial, time_center])
-    else:
-        X, kernel = build_gibbs_model(df_slice, row, gibbs_cfg, window_size_days)
-        # Must use the window's own centre, as build_gibbs_model does for the bins.
-        lat_km, lon_km = _lonlat_to_local_km(flat_lat, flat_lon, df_slice["lat_bin"].mean(), df_slice["lon_bin"].mean())
-        X_grid = np.column_stack([lat_km, lon_km, time_center, grid.dist_km.ravel()])
-    scaler_y = StandardScaler()
-    y_scaled = scaler_y.fit_transform(df_slice[["ohc_per_m"]].values).flatten()
-    gp = GaussianProcessRegressor(kernel=kernel, optimizer=None, alpha=0.0).fit(X, y_scaled)
-    pred, std = gp.predict(X_grid, return_std=True)
-    mean = scaler_y.inverse_transform(pred.reshape(-1, 1)).reshape(grid.lat.shape)
-    sigma = (std * scaler_y.scale_[0]).reshape(grid.lat.shape)
-    return mean, sigma
 
 
 def shared_limits(
