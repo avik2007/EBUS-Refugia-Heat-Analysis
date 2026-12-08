@@ -1,0 +1,30 @@
+# Official ArgoEBUSAnalysis runs (analyze, ingest) and tests in the Docker image.
+#
+# USAGE (repo root):
+#   docker compose build
+#   docker compose run --rm ebus pytest -q
+#   docker compose run --rm ebus python ArgoEBUSCloud/aebus_cli.py analyze configs/<region>/<file>.yaml
+#   docker compose run --rm ebus python ArgoEBUSCloud/aebus_cli.py ingest  configs/<region>/<file>.yaml
+#
+# The repo is bind-mounted at /app: code, .git and AEResults/ come from the host, outputs land
+# in the host's AEResults/. The container runs as uid:gid 1000:1000 so files stay yours; if
+# `id -u` / `id -g` differ, export EBUS_UID / EBUS_GID first.
+# AWS credentials (S3) and the Coiled token (dask config) are mounted read-only.
+
+services:
+  ebus:
+    build:
+      context: .
+      args:
+        EBUS_IMAGE: ebus-refugia:local
+    image: ebus-refugia:local
+    user: "${EBUS_UID:-1000}:${EBUS_GID:-1000}"
+    working_dir: /app
+    volumes:
+      - .:/app
+      - ${HOME}/.aws:/creds/aws:ro
+      - ${HOME}/.config/dask:/creds/dask:ro
+    environment:
+      AWS_SHARED_CREDENTIALS_FILE: /creds/aws/credentials
+      AWS_CONFIG_FILE: /creds/aws/config
+      DASK_CONFIG: /creds/dask

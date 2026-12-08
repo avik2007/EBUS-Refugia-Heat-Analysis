@@ -1,0 +1,6 @@
+# The image needs only the env definition; code and data are bind-mounted at run time.
+# Whitelist: ignore everything, then allow the three files the Dockerfile copies.
+*
+!pyproject.toml
+!uv.lock
+!.python-version
