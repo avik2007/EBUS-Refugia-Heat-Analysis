@@ -315,7 +315,8 @@
           <p style="font-weight:800;margin-bottom:.4rem;font-size:.95rem">Immutable Manifests</p>
           <p class="mb-0" style="font-size:.88rem;color:var(--muted);line-height:1.6">
             <strong style="color:var(--text)">SHA-256 hash of the canonical config</strong> is the run
-            identity. Every manifest captures the git commit SHA, conda environment, hostname, and
+            identity. Every manifest captures the git commit SHA, uv environment (lock hash, package
+            versions, Docker image), hostname, and
             wall-clock duration at the moment of execution. Written once, never mutated.
           </p>
         </div>
