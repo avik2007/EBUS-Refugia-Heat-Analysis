@@ -13,7 +13,7 @@ NOT DONE HERE (still on the c1 plan): the c1_1000 / c1_2000 truncation check on 
 negative-N^2 summaries by coast band, month and latitude band.
 
 USAGE (from the repo root):
-    conda run -n ebus-cloud-env python ArgoEBUSCloud/compute_profile_c1.py
+    uv run python ArgoEBUSCloud/compute_profile_c1.py
 
 METHOD: profile_c1_table solves the vertical mode equation d2(phi)/dz2 + (N^2/c^2) phi = 0 with phi = 0 at
 the surface and at 1000 dbar on a 2 m grid, for every QC-passing cast that reaches 1000 dbar. Negative N^2

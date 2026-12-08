@@ -18,31 +18,44 @@ This repository contains the data pipeline, statistical modeling framework, and 
 
 ---
 
+## Setup
+
+The environment is `pyproject.toml` + `uv.lock` (Python 3.12), managed with [uv](https://docs.astral.sh/uv/). The same lock builds the Docker image used for official runs and CI.
+
+```bash
+uv sync                                   # create .venv (add --group notebooks for Jupyter/argopy)
+uv run pytest -q                          # test suite, from the repo root
+docker compose build                      # image for official runs (rebuild after uv.lock changes)
+docker compose run --rm ebus pytest -q    # same suite inside the image
+```
+
+Official, registry-recorded runs (`analyze`, `ingest`, `pull`) go through `docker compose run --rm ebus python ArgoEBUSCloud/aebus_cli.py ...`. The container runs as uid:gid 1000:1000; export `EBUS_UID` / `EBUS_GID` if `id -u` / `id -g` differ. AWS credentials (`~/.aws`) and the Coiled token (`~/.config/dask`) are mounted read-only.
+
 ## MLOps Tooling
 
 This project includes a config-driven MLOps layer that wraps the existing pipeline for reproducible, collision-safe runs.
 
 - **YAML configs** in `configs/<region>/` define every run parameter. Each config is schema-validated by Pydantic before anything executes.
 - **`aebus` CLI** dispatches validate / analyze / ingest / list / show subcommands.
-- **Manifests** capture config hash, git SHA, conda env, and S3 lineage alongside every run.
+- **Manifests** capture config hash, git SHA, the uv environment (lock hash, package versions, Docker image), and S3 lineage alongside every run.
 - **Collision detection** blocks duplicate runs (same config hash, different result) and skips identical re-runs gracefully.
 
 ### aebus quickstart
 
 ```bash
 # Validate a config and print its canonical run_id
-conda run -n ebus-cloud-env python ArgoEBUSCloud/aebus_cli.py validate \
+uv run python ArgoEBUSCloud/aebus_cli.py validate \
     configs/california/california_20150101_20151231_res0_5x0_5_t30_0_d0_100_3dmatern_w45.yaml
 
 # List all registered runs for a region
-conda run -n ebus-cloud-env python ArgoEBUSCloud/aebus_cli.py list --region california
+uv run python ArgoEBUSCloud/aebus_cli.py list --region california
 
 # Show the manifest for a specific run
-conda run -n ebus-cloud-env python ArgoEBUSCloud/aebus_cli.py show \
+uv run python ArgoEBUSCloud/aebus_cli.py show \
     california_20150101_20151231_res0_5x0_5_t30_0_d0_100_3dmatern_w45
 
 # Run analysis end-to-end (writes audit CSV + manifest)
-conda run -n ebus-cloud-env python ArgoEBUSCloud/aebus_cli.py analyze \
+docker compose run --rm ebus python ArgoEBUSCloud/aebus_cli.py analyze \
     configs/california/california_20150101_20151231_res0_5x0_5_t30_0_d0_100_3dmatern_w45.yaml
 ```
 
@@ -63,8 +76,8 @@ Before defining new experiment domains, we audit where Argo floats actually are.
 `09b_ae_analyze_float_census.py` — reads the census CSV and surfaces domain-recommendation statistics: annual totals, top-10 most persistent cells, and cells with float presence in ≥20 of 26 years — the empirical basis for defining future experiment domains (e.g., `californiav3`).
 
 ```bash
-conda run -n ebus-cloud-env python ArgoEBUSCloud/09_ae_longterm_float_census.py
-conda run -n ebus-cloud-env python ArgoEBUSCloud/09b_ae_analyze_float_census.py
+uv run python ArgoEBUSCloud/09_ae_longterm_float_census.py
+uv run python ArgoEBUSCloud/09b_ae_analyze_float_census.py
 ```
 
 ---

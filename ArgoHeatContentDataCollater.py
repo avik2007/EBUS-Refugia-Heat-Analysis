@@ -11,8 +11,8 @@ STATUS (2026-10-12): LEGACY / SUPERSEDED by ArgoEBUSCloud/ebus_core/argoebus_the
 by notebooks 4.TestDataLoadAndValidationMethods.ipynb and 5.FigureOutOHCFromArgoDFData.ipynb
 (`import ArgoHeatContentDataCollater as ahdc`). Kept for those notebooks, so do not delete.
 
-CAVEATS: needs `argopy`, which is NOT installed in ebus-cloud-env; import it from the
-`oceanography` conda env. make_timeseries is an unweighted regional mean, biased toward densely
+CAVEATS: needs `argopy`, which is only in the uv `notebooks` group; install it
+with `uv sync --group notebooks`. make_timeseries is an unweighted regional mean, biased toward densely
 sampled sub-regions.
 """
 import numpy as np

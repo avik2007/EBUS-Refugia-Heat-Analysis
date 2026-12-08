@@ -8,7 +8,7 @@ no-leak promise, the scores against hand arithmetic, and the whole fit against a
 known kernel.
 
 STATUS (2026-11-15): new; run from the repo root with
-`conda run -n ebus-cloud-env python -m pytest ArgoEBUSCloud/test_kernel_evaluation.py`. Offline, no network.
+`uv run python -m pytest ArgoEBUSCloud/test_kernel_evaluation.py`. Offline, no network.
 """
 import numpy as np
 import pandas as pd

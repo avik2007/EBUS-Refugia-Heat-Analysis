@@ -118,17 +118,17 @@ requires:
 
 ```bash
 # Validate (no side effects)
-conda run -n ebus-cloud-env python ArgoEBUSCloud/aebus_cli.py validate <config.yaml>
+uv run python ArgoEBUSCloud/aebus_cli.py validate <config.yaml>
 
 # Dispatch analysis end-to-end
-conda run -n ebus-cloud-env python ArgoEBUSCloud/aebus_cli.py analyze <config.yaml>
+docker compose run --rm ebus python ArgoEBUSCloud/aebus_cli.py analyze <config.yaml>
 
 # Pull profile-level Argo data (profile_pull config)
-conda run -n ebus-cloud-env python ArgoEBUSCloud/aebus_cli.py pull <config.yaml>
+docker compose run --rm ebus python ArgoEBUSCloud/aebus_cli.py pull <config.yaml>
 
 # List registered runs
-conda run -n ebus-cloud-env python ArgoEBUSCloud/aebus_cli.py list --region california
+uv run python ArgoEBUSCloud/aebus_cli.py list --region california
 
 # Show a run's manifest
-conda run -n ebus-cloud-env python ArgoEBUSCloud/aebus_cli.py show <run_id>
+uv run python ArgoEBUSCloud/aebus_cli.py show <run_id>
 ```

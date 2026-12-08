@@ -19,8 +19,8 @@ New pipeline runs should be driven by YAML configs in `configs/<region>/`, not b
 
 **Preferred sequence for any new run:**
 1. Create or copy a YAML config in `configs/<region>/`.
-2. Validate: `conda run -n ebus-cloud-env python ArgoEBUSCloud/aebus_cli.py validate <config.yaml>`
-3. Dispatch: `aebus_cli.py analyze <config.yaml>` or `aebus_cli.py ingest <config.yaml>`
+2. Validate: `uv run python ArgoEBUSCloud/aebus_cli.py validate <config.yaml>`
+3. Dispatch in the Docker image: `docker compose run --rm ebus python ArgoEBUSCloud/aebus_cli.py analyze <config.yaml>` (or `ingest`, `pull`)
 4. Inspect: `aebus_cli.py list --region <region>` / `aebus_cli.py show <run_id>`
 
 **Escape hatch:** the underlying scripts (`02_ae_cloud_run.py`, `05_ae_update_tomatern0.5.py`, `07_ae_deeper_layers.py`) still work directly for one-off exploration. Do not delete or refactor them — they are the canonical pipeline implementations that the runner layer delegates to.
@@ -107,7 +107,7 @@ Key directories:
 
 ## Hard-Won Rules
 
-**Always use `ebus-cloud-env`**: `conda run -n ebus-cloud-env python <script>`. Base env lacks all packages.
+**Use uv and Docker, not conda** (since 2026-12-08): daily work `uv run python <script>` from the repo root (`uv sync` once; `uv sync --group notebooks` for Jupyter/argopy). Official registry runs (analyze, ingest, pull): `docker compose run --rm ebus python ArgoEBUSCloud/aebus_cli.py ...`. Rebuild the image (`docker compose build`) after any change to `pyproject.toml` / `uv.lock`. The `ebus-cloud-env` conda env is no longer used.
 
 **Pipeline tools share a common signature**: every analysis/diagnostic function must be importable with `(region, lat_step, lon_step, time_step, depth_range)` — matching `run_diagnostic_inspection()`. No module-level constants. Enables serial calls across regions/layers in one script.
 

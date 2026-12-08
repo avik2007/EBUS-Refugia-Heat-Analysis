@@ -6,7 +6,7 @@ definitions must be pinned by hand-computed answers on synthetic profiles before
 to published numbers.
 
 STATUS (2026-10-07): new; run from the repo root with
-`conda run -n ebus-cloud-env python -m pytest ArgoEBUSCloud/test_profile_mld.py`. Offline, no network.
+`uv run python -m pytest ArgoEBUSCloud/test_profile_mld.py`. Offline, no network.
 """
 import numpy as np
 import pandas as pd

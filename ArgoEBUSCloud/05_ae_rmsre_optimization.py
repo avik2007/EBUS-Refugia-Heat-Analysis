@@ -33,7 +33,7 @@ The script ends with a printed comparison table and two diagnostic plots:
   - Float coverage plot for C0 baseline
 
 Run from ArgoEBUSCloud/:
-    conda run -n ebus-cloud-env python 05_ae_rmsre_optimization.py
+    uv run python 05_ae_rmsre_optimization.py
 """
 
 import os

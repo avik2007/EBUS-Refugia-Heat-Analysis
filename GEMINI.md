@@ -23,6 +23,6 @@
 - **System Updates:** Periodically use `AE_gemini_lessons.md` to update this file (`GEMINI.md`) with new hard-won rules or workflow optimizations. Keep the `AE_gemini_*` / `GEMINI.md` names — Antigravity is keyed to them.
 
 ## Technical Constraints
-- **Environment:** Always use `ebus-cloud-env` (`conda run -n ebus-cloud-env python <script>`).
+- **Environment:** uv (since 2026-12-08): `uv run python <script>` from the repo root; official runs `docker compose run --rm ebus python ArgoEBUSCloud/aebus_cli.py ...`. The `ebus-cloud-env` conda env is no longer used.
 - **Paths:** `AEResults/` is located at the project root (`ArgoEBUSAnalysis/`), not inside `ArgoEBUSCloud/`.
 - **Signatures:** Analysis functions must follow the `(region, lat_step, lon_step, time_step, depth_range)` signature.

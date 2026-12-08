@@ -5,7 +5,7 @@ WHY: the comparison is only trustworthy if the date conversion, longitude wrappi
 join and its duplicate handling are pinned on small synthetic inputs first.
 
 STATUS (2026-10-07): new; run from the repo root with
-`conda run -n ebus-cloud-env python -m pytest ArgoEBUSCloud/test_compare_holte_mld.py`. Offline.
+`uv run python -m pytest ArgoEBUSCloud/test_compare_holte_mld.py`. Offline.
 """
 from pathlib import Path
 

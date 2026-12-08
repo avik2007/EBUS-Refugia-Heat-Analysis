@@ -20,6 +20,7 @@ Each entry follows this structure:
 - **Mistake**: Attempted to run project scripts with the base conda environment active, which lacks required packages (pandas, sklearn, etc.), causing `ModuleNotFoundError`.
 - **Rule**: Before running ANY project code, use `conda run -n ebus-cloud-env python <script>` or confirm the environment is already activated. Never assume the base environment has the required packages.
 - **Why**: The base conda environment is bare. All scientific dependencies (pandas, scikit-learn, xarray, gsw, etc.) are pinned inside `ebus-cloud-env`.
+- **Superseded 2026-12-08 (Docker + uv migration, todo [01ff63f])**: the env is now `pyproject.toml` + `uv.lock` (Python 3.12). Same lesson, new command: run project code with `uv run python <script>` from the repo root, and official registry runs with `docker compose run --rm ebus python ArgoEBUSCloud/aebus_cli.py ...`. Bare `python3` (system 3.13) still lacks the packages. History above kept as written.
 
 ### 2. AEResults lives at ArgoEBUSAnalysis/AEResults/, not inside ArgoEBUSCloud/
 

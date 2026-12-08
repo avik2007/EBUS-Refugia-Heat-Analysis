@@ -7,7 +7,7 @@ The binned product is suspected of a low bias from its averaging rule (todo [b3f
 per-cast rule with answers computed by hand, including the uniform-water case that exposes that bias.
 
 STATUS (2026-11-15): new; run from the repo root with
-`conda run -n ebus-cloud-env python -m pytest ArgoEBUSCloud/test_profile_ohc.py`. Offline, no network.
+`uv run python -m pytest ArgoEBUSCloud/test_profile_ohc.py`. Offline, no network.
 """
 import numpy as np
 import pandas as pd

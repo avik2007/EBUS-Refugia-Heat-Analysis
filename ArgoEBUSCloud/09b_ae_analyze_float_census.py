@@ -20,7 +20,7 @@ WHAT IT SAVES (same subfolder as census data):
     float_census_mean_density.png    — Cartopy map of mean float density over all years
 
 USAGE:
-    conda run -n ebus-cloud-env python ArgoEBUSCloud/09b_ae_analyze_float_census.py
+    uv run python ArgoEBUSCloud/09b_ae_analyze_float_census.py
 """
 
 import os

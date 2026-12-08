@@ -11,7 +11,7 @@ the box and the pull fails on it). RESULTS ARE PROVISIONAL: the user's manual re
 solver (ebus_core/baroclinic_modes.py, todo [98b22bd]) is still owed.
 
 USAGE (from the repo root; needs the yearly profile pulls under AEResults/aedata/profile_pull/):
-    conda run -n ebus-cloud-env python ArgoEBUSCloud/rossby_record.py
+    uv run python ArgoEBUSCloud/rossby_record.py
 Finished years are cached (cast_properties_<year>.parquet) and skipped on a rerun.
 
 METHOD, per year:

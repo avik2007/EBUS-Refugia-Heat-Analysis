@@ -14,7 +14,7 @@ plan Step 2a), and separate tests require the two to agree.
 
 STATUS (2026-10-26): new, written before the module (plan [98b22bd], `.claude/plans/rossby-c1-0-1000-plan.md`,
 Steps 1 and 2a). Run from the repo root with
-`conda run -n ebus-cloud-env python -m pytest ArgoEBUSCloud/test_baroclinic_modes.py`. Offline, no network.
+`uv run python -m pytest ArgoEBUSCloud/test_baroclinic_modes.py`. Offline, no network.
 Awaiting the user's manual review (plan Step 2b).
 """
 import inspect

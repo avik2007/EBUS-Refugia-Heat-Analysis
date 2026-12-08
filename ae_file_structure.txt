@@ -86,8 +86,8 @@ ArgoEBUSAnalysis/
 │   │
 │   ├── test_pipeline.py                   # Integration tests for the cloud pipeline.
 │   │
-│   ├── ocean_cloud.yml                    # Conda environment spec for cloud workers
-│   │                                      #   (pinned dependencies for reproducibility).
+│   ├── ocean_cloud.yml                    # Old conda env spec (ebus-cloud-env); unused
+│   │                                      #   since 2026-12-08 (env: pyproject.toml + uv.lock).
 │   │
 │   └── ebus_core/                         # Shared core library (importable module)
 │       ├── __init__.py                    # Makes ebus_core a Python package.
@@ -123,7 +123,7 @@ ArgoEBUSAnalysis/
        ├── manifest.py                    # Manifest capture + collision detection + registry.
        │                                  #   canonical_config_dict() hashes the config for
        │                                  #   run identity. build_manifest() captures git SHA,
-       │                                  #   conda env, host, and timing. check_collision()
+       │                                  #   uv env, host, and timing. check_collision()
        │                                  #   detects hash mismatches vs. existing manifests.
        │                                  #   append_registry() writes to run_registry.jsonl.
        │
@@ -236,7 +236,14 @@ ArgoEBUSAnalysis/
 │                                          #   sessions for reference and reproducibility.
 │
 ├── ae_file_structure.txt                  # This file. Visual map of the project layout.
-├── ocean_env_clean.yml                    # Conda environment spec for local development.
+├── ocean_env_clean.yml                    # Old conda env spec (oceanography); unused.
 ├── startup_guide_argoebus.txt            # Setup/onboarding instructions for new users.
+├── pyproject.toml                         # uv project: dependencies, groups, ruff config.
+├── uv.lock                                # Locked environment (Python 3.12).
+├── .python-version                        # Python version for uv (3.12).
+├── Dockerfile                             # Env image for official runs + CI (same uv.lock).
+├── compose.yaml                           # `docker compose run --rm ebus ...` service.
+├── .dockerignore                          # Build context = the 3 env files only.
+├── .github/workflows/ci.yml               # CI: lint + tests in the uv env and in the image.
 ├── README.md                              # Project overview and documentation.
 └── .gitignore                             # Excludes ArgoData/, __pycache__/, etc.

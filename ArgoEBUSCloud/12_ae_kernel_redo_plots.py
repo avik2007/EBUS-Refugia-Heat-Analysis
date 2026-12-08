@@ -8,8 +8,8 @@ plotting apart from fitting means a figure can be redrawn in seconds without ref
 STATUS (2026-11-15): new. Run on the californiav3 2015 redo outputs.
 
 USAGE (from the repo root, after stages casts, full, cv, bridge, bins, checks of 11_ae_kernel_redo.py):
-    conda run -n ebus-cloud-env python ArgoEBUSCloud/12_ae_kernel_redo_plots.py
-    conda run -n ebus-cloud-env python ArgoEBUSCloud/12_ae_kernel_redo_plots.py --maps    (adds the map figures; refits 6 windows)
+    uv run python ArgoEBUSCloud/12_ae_kernel_redo_plots.py
+    uv run python ArgoEBUSCloud/12_ae_kernel_redo_plots.py --maps    (adds the map figures; refits 6 windows)
 
 INPUT: AEResults/aelogs/kernel_redo_2015/*.csv, *.parquet.
 OUTPUT: tables in the same folder (summary_scores.csv, pair_tests.csv); figures in

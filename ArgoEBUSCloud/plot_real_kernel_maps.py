@@ -5,7 +5,7 @@ proxy on a 90 d slice, so the existing "Matern" and "Gibbs" snapshot folders do 
 This tool rebuilds the GPs actually fitted, without refitting, and draws them side by side.
 
 STATUS/USAGE: new 2026-11-03, todo [d4a17f3], plan `.claude/plans/real-kernel-comparison-maps-plan.md`.
-Run by hand: `conda run -n ebus-cloud-env python ArgoEBUSCloud/plot_real_kernel_maps.py`. Nothing else
+Run by hand: `uv run python ArgoEBUSCloud/plot_real_kernel_maps.py`. Nothing else
 calls it. Since 2026-11-14 ([a90c2e7]) its rebuild functions live in `ebus_core/fitted_kernel_maps.py`,
 shared with the fixed `plot_kriging_snapshot`, which now draws the real kernel too.
 

@@ -7,7 +7,7 @@ other; (2) a latitude band with too few casts or floats in a year must show no m
 one. These tests pin both rules with answers worked out by hand.
 
 STATUS (2026-11-15): new; run from the repo root with
-`conda run -n ebus-cloud-env python -m pytest ArgoEBUSCloud/test_rossby_record.py`. Offline, no network.
+`uv run python -m pytest ArgoEBUSCloud/test_rossby_record.py`. Offline, no network.
 """
 import numpy as np
 import pandas as pd

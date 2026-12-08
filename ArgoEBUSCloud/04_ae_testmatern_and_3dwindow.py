@@ -32,7 +32,7 @@ Note on kriging snapshots:
     support. Snapshots for the 3D run can be added once that function is extended.
 
 Run from ArgoEBUSCloud/:
-    conda run -n ebus-cloud-env python 04_ae_testmatern_and_3dwindow.py
+    uv run python 04_ae_testmatern_and_3dwindow.py
 """
 
 import os

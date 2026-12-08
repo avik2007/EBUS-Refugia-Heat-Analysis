@@ -12,7 +12,7 @@ Also prints a concise comparison table (RMSRE, Z-score, anisotropy ratio) and
 saves a combined comparison PNG showing both RMSRE time series on one axes.
 
 Run from ArgoEBUSCloud/:
-    conda run -n ebus-cloud-env python 04b_ae_plot_matern_physics.py
+    uv run python 04b_ae_plot_matern_physics.py
 """
 
 import os

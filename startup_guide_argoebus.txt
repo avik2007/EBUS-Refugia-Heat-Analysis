@@ -1,4 +1,4 @@
-conda activate oceanography
+uv sync --group notebooks   (once; then `uv run python <script>` or `uv run jupyter lab`)
 
 code . (for VSCode)
 

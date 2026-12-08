@@ -10,12 +10,12 @@ STATUS (2026-11-15): new. Run on californiav3 2015, three layers. See the result
 argo_claude_actions/2026-11-15_kernel_redo_results.md for what came out.
 
 USAGE (from the repo root, stages in this order):
-    conda run -n ebus-cloud-env python ArgoEBUSCloud/11_ae_kernel_redo.py casts
-    conda run -n ebus-cloud-env python ArgoEBUSCloud/compute_profile_c1.py        (Rossby radius per cast)
-    conda run -n ebus-cloud-env python ArgoEBUSCloud/11_ae_kernel_redo.py time
-    conda run -n ebus-cloud-env python ArgoEBUSCloud/11_ae_kernel_redo.py full
-    conda run -n ebus-cloud-env python ArgoEBUSCloud/11_ae_kernel_redo.py cv
-    conda run -n ebus-cloud-env python ArgoEBUSCloud/11_ae_kernel_redo.py bridge   (any time after casts)
+    uv run python ArgoEBUSCloud/11_ae_kernel_redo.py casts
+    uv run python ArgoEBUSCloud/compute_profile_c1.py        (Rossby radius per cast)
+    uv run python ArgoEBUSCloud/11_ae_kernel_redo.py time
+    uv run python ArgoEBUSCloud/11_ae_kernel_redo.py full
+    uv run python ArgoEBUSCloud/11_ae_kernel_redo.py cv
+    uv run python ArgoEBUSCloud/11_ae_kernel_redo.py bridge   (any time after casts)
 
 STAGES:
     casts -- build one table per layer with one row per cast (layer-mean heat content, coast distance) and
