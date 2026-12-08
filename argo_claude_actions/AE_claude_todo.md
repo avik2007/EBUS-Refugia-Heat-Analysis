@@ -1,4 +1,4 @@
-## 2026-10-07 — [01ff63f] [#1, user order 2026-12-08; MOVED UP by user 2026-11-14: "Docker and uv can come up high on the to do list"; was pinned; user said Claude must not do it alone, needs brainstorm + plan] Migrate env management to Docker + uv; remove conda  (NOT STARTED, NOT APPROVED, needs brainstorm + detailed plan)
+## 2026-10-07 — [01ff63f] [#1, user order 2026-12-08; IN PROGRESS, plan APPROVED 2026-12-08: `.claude/plans/make-a-plan-for-linear-fiddle-of-b92f50d9-bf2d-4269-b2eb-44af2d62bae2.md`, Tasks 0-9, done tasks logged in recentactions; MOVED UP by user 2026-11-14: "Docker and uv can come up high on the to do list"; was pinned; user said Claude must not do it alone, needs brainstorm + plan] Migrate env management to Docker + uv; remove conda  (NOT STARTED, NOT APPROVED, needs brainstorm + detailed plan)
 
 **Goal (user, 2026-10-07):** convert everything to Docker and uv as much as possible. Remove conda.
 **Scope to inventory first (read-only, no edits):** every `conda run -n ebus-cloud-env` reference (CLAUDE.md, global rules, docs, README, `configs/README.md`, manifest env capture in `ebus_core/manifest.py`, tests, scripts),
