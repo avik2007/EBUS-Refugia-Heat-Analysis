@@ -1,14 +1,14 @@
 # Session Context (2026-12-08)
 
 ## Current Task
-Turn the bundled Claude context files into a Codex-only set [ce3f7ac]; plan written, not yet carried out.
+Docker + uv migration [01ff63f] DONE on branch `layer_trends_prior_mean`; open branch decisions in todo [c55b151].
 
 ## Key Decisions
-- Plan `.claude/plans/codex-export-plan.md`: output goes to `mds_for_export/codex/`; Claude copies stay untouched.
-- New project runs Codex only; hooks, graph tools and the 4 graph skills are not carried over.
-- Number one science task is unchanged: Sharp's advice + meeting Lyman [4193fb0].
+- Env = `pyproject.toml` + `uv.lock` (Python 3.12): daily `uv run python`, official runs `docker compose run --rm ebus python ArgoEBUSCloud/aebus_cli.py ...`.
+- Checks passed: CI run 48190091514 green; Coiled 1-month ingest from the image matched the conda run exactly; Matern identical, Gibbs moves (report-only).
+- User kept the old conda YAMLs, the `ebus-cloud-env` env and the Coiled test parquet.
 
 ## Next Steps
-- Carry out the 5-task plan inline, narrating each task, with one fresh reviewer at the end [ce3f7ac].
-- User moves the files into Codex themselves.
-- Remind the user about their evaluation audit [e98c09c] at session start; then back to [4193fb0].
+- Ask the user about [c55b151]: push 3 log commits, merge/PR timing, optional fresh reviewer.
+- Remind the user about their evaluation audit [e98c09c] at session start.
+- Next work item: three possible pipeline issues [b3f6d21]; confirm the user still checks the code.
