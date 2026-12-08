@@ -21,7 +21,7 @@ from ebus_core.profile_pull import request_columns
 from ebus_core.manifest import (
     append_registry, canonical_config_dict,
     capture_code, capture_env, capture_host, check_collision, config_hash,
-    write_manifest,
+    write_manifest, _find_repo_root,
 )
 
 
@@ -93,7 +93,7 @@ def build_manifest(
     outputs: Dict[str, Any],
     inputs_extra: Dict[str, Any],
     duration_sec: float,
-    conda_list_dest: Optional[Path],
+    packages_dest: Optional[Path],
     cwd: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """
@@ -108,7 +108,8 @@ def build_manifest(
       outputs        — dict of output paths produced by the run (caller fills this)
       inputs_extra   — caller-supplied provenance: parquet_etag, erddap lineage, etc.
       duration_sec   — wall-clock seconds for the pipeline run
-      conda_list_dest— where to save conda list output (None = skip)
+      packages_dest  — where to save the full installed-package list,
+                       name==version per line (None = skip)
       cwd            — working directory for git capture (None = cwd of process)
 
     OUTPUT: dict with these top-level keys:
@@ -137,10 +138,9 @@ def build_manifest(
     else:
         inputs = {**inputs_extra, "source": "erddap"}
 
-    env_block = capture_env(
-        conda_env_name="ebus-cloud-env",
-        conda_list_dest=conda_list_dest,
-    )
+    # The repo's uv.lock sits at the git root, found the same way capture_code finds it.
+    repo_lock_path = _find_repo_root(Path(cwd) if cwd else Path.cwd()) / "uv.lock"
+    env_block = capture_env(repo_lock_path=repo_lock_path, packages_dest=packages_dest)
     # §A.4: teos10_convention is a convention family tag ("gsw-3.x"), not a pinned
     # version. GSW 3.x changed unit conventions and function signatures vs pre-3.0,
     # so runs with different major versions are not directly comparable. This is
@@ -148,7 +148,8 @@ def build_manifest(
     env_block["teos10_convention"] = "gsw-3.x"
 
     return {
-        "schema_version": 1,
+        # Schema 2 (2026-12-08): env block from uv (lock hash, installed versions), not conda.
+        "schema_version": 2,
         "kind": kind,
         "run_id": derive_run_id(cfg),
         "config_hash": config_hash(cfg),
@@ -272,7 +273,7 @@ def run_analysis(
         },
         inputs_extra={},
         duration_sec=duration,
-        conda_list_dest=aelogs_dir / "conda_list.txt",
+        packages_dest=aelogs_dir / "env_packages.txt",
     )
     write_manifest(manifest, manifest_path)
     if registry_path is not None:
@@ -360,7 +361,7 @@ def run_ingestion(
     manifest = build_manifest(
         cfg, outputs=outputs, inputs_extra=inputs_extra,
         duration_sec=duration,
-        conda_list_dest=aelogs_dir / "conda_list.txt",
+        packages_dest=aelogs_dir / "env_packages.txt",
     )
     write_manifest(manifest, manifest_path)
     if registry_path is not None:
@@ -462,7 +463,7 @@ def run_profile_pull(
     manifest = build_manifest(
         cfg, outputs=outputs, inputs_extra=inputs_extra,
         duration_sec=duration,
-        conda_list_dest=aelogs_dir / "conda_list.txt",
+        packages_dest=aelogs_dir / "env_packages.txt",
     )
     write_manifest(manifest, manifest_path)
     if registry_path is not None:

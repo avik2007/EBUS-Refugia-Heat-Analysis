@@ -425,16 +425,111 @@ def test_capture_code_returns_required_fields():
     assert isinstance(code["git_sha"], str) and len(code["git_sha"]) >= 7
 
 
-def test_capture_env_includes_key_packages_and_python():
-    # capture_env must include python_version and key_packages dict with the
-    # canonical set of package names (all present in ebus-cloud-env).
-    env = capture_env(conda_env_name="ebus-cloud-env", conda_list_dest=None)
-    assert "python_version" in env
-    assert "key_packages" in env
-    assert isinstance(env["key_packages"], dict)
+import hashlib  # noqa: E402
+import importlib.metadata  # noqa: E402
+import sys  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+
+def test_capture_env_includes_key_packages_and_python(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """capture_env reads the running interpreter (uv env), not conda.
+
+    Fails if capture_env still shells out to conda, drops a KEY_PACKAGES name,
+    or reports versions from somewhere other than the running interpreter.
+    """
+    monkeypatch.delenv("EBUS_LOCK_PATH", raising=False)
+    lock = tmp_path / "uv.lock"
+    lock.write_text("lock-a")
+    env = capture_env(repo_lock_path=lock, packages_dest=None)
+    assert env["env_manager"] == "uv"
+    assert env["python_version"] == ".".join(map(str, sys.version_info[:3]))
     expected = {"scikit-learn", "xarray", "numpy", "pandas",
                 "gsw", "coiled", "dask", "matplotlib", "cartopy", "scipy"}
     assert set(env["key_packages"].keys()) == expected
+    # Version must be the one installed in this interpreter.
+    assert env["key_packages"]["numpy"] == importlib.metadata.version("numpy")
+
+
+def test_capture_env_hashes_repo_lock_outside_docker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Outside Docker (no EBUS_LOCK_PATH, no EBUS_IMAGE) the repo lock is the env lock.
+
+    Fails if the lock hash is not the SHA-256 of the repo's uv.lock bytes, or if
+    the image label is anything but None outside the container.
+    """
+    monkeypatch.delenv("EBUS_LOCK_PATH", raising=False)
+    monkeypatch.delenv("EBUS_IMAGE", raising=False)
+    lock = tmp_path / "uv.lock"
+    lock.write_text("lock-a")
+    env = capture_env(repo_lock_path=lock, packages_dest=None)
+    assert env["uv_lock_sha256"] == hashlib.sha256(b"lock-a").hexdigest()
+    assert env["repo_lock_matches"] is True
+    assert env["image"] is None
+
+
+def test_capture_env_prefers_image_lock_and_flags_mismatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture,
+) -> None:
+    """Inside Docker the baked-in lock (EBUS_LOCK_PATH) is the one that built the env.
+
+    Fails if the repo lock is recorded instead of the image's lock, or if a repo
+    lock that differs from the image's lock goes unflagged.
+    """
+    image_lock = tmp_path / "image_uv.lock"
+    image_lock.write_text("lock-at-build")
+    repo_lock = tmp_path / "uv.lock"
+    repo_lock.write_text("lock-edited-later")
+    monkeypatch.setenv("EBUS_LOCK_PATH", str(image_lock))
+    env = capture_env(repo_lock_path=repo_lock, packages_dest=None)
+    assert env["uv_lock_sha256"] == hashlib.sha256(b"lock-at-build").hexdigest()
+    assert env["repo_lock_matches"] is False
+    assert "uv.lock" in capsys.readouterr().err
+
+
+def test_capture_env_image_lock_matching_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An image lock with the same bytes as the repo lock counts as a match."""
+    image_lock = tmp_path / "image_uv.lock"
+    image_lock.write_text("same")
+    repo_lock = tmp_path / "uv.lock"
+    repo_lock.write_text("same")
+    monkeypatch.setenv("EBUS_LOCK_PATH", str(image_lock))
+    env = capture_env(repo_lock_path=repo_lock, packages_dest=None)
+    assert env["repo_lock_matches"] is True
+
+
+def test_capture_env_reads_image_label(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """EBUS_IMAGE (set only in the Docker image) is recorded as the image label."""
+    monkeypatch.delenv("EBUS_LOCK_PATH", raising=False)
+    monkeypatch.setenv("EBUS_IMAGE", "ebus-refugia:test")
+    lock = tmp_path / "uv.lock"
+    lock.write_text("lock-a")
+    env = capture_env(repo_lock_path=lock, packages_dest=None)
+    assert env["image"] == "ebus-refugia:test"
+
+
+def test_capture_env_writes_full_package_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """packages_dest receives one name==version line per installed distribution.
+
+    Fails if the file is not written, not referenced from the env block, or
+    lacks the running numpy version (it replaces the old conda_list.txt).
+    """
+    monkeypatch.delenv("EBUS_LOCK_PATH", raising=False)
+    lock = tmp_path / "uv.lock"
+    lock.write_text("lock-a")
+    dest = tmp_path / "logs" / "env_packages.txt"
+    env = capture_env(repo_lock_path=lock, packages_dest=dest)
+    assert env["packages_full"] == str(dest)
+    lines = dest.read_text().splitlines()
+    assert f"numpy=={importlib.metadata.version('numpy')}" in lines
 
 
 def test_capture_host_returns_hostname_and_platform():
@@ -452,7 +547,7 @@ from ebus_core.manifest import (  # noqa: E402
 def _make_manifest_dict(hash_value="aaaaaaaa"):
     # Helper: builds a minimal but valid manifest dict for IO + collision tests.
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "kind": "analysis",
         "run_id": "test_run",
         "config_hash": hash_value,
@@ -461,8 +556,11 @@ def _make_manifest_dict(hash_value="aaaaaaaa"):
         "config": {"region": "californiav2"},
         "code": {"git_sha": "abcd1234", "git_dirty": False,
                  "git_branch": "main", "repo_root": "/repo"},
-        "env": {"conda_env_name": "ebus-cloud-env",
-                "python_version": "3.11.7",
+        "env": {"env_manager": "uv",
+                "python_version": "3.12.3",
+                "uv_lock_sha256": "0" * 64,
+                "repo_lock_matches": True,
+                "image": None,
                 "key_packages": {}},
         "inputs": {"source": "s3", "s3_path": "s3://b/k"},
         "outputs": {"aelogs_dir": "/tmp/x", "audit_csv": "/tmp/x/a.csv",
@@ -570,7 +668,7 @@ def test_build_manifest_has_all_required_top_keys():
         },
         inputs_extra={"parquet_etag": "etag1", "parquet_size_bytes": 12345},
         duration_sec=3.21,
-        conda_list_dest=None,
+        packages_dest=None,
     )
     required = {
         "schema_version", "kind", "run_id", "config_hash", "created_at",
@@ -581,6 +679,24 @@ def test_build_manifest_has_all_required_top_keys():
     assert m["duration_sec"] == 3.21
     assert m["inputs"]["s3_path"].startswith("s3://")
     assert m["inputs"]["parquet_etag"] == "etag1"
+
+
+def test_build_manifest_schema_2_records_uv_env() -> None:
+    """Manifest schema 2 = the env block comes from uv (repo uv.lock), not conda.
+
+    Fails if build_manifest still writes schema_version 1, or its env block is not
+    the uv block with the hash of the repo's own uv.lock (tests run from the repo root,
+    outside Docker, so EBUS_LOCK_PATH is unset).
+    """
+    cfg = AnalysisConfig(**_valid_analysis_kwargs())
+    m = build_manifest(
+        cfg, outputs={"aelogs_dir": "/tmp/x"}, inputs_extra={},
+        duration_sec=1.0, packages_dest=None,
+    )
+    assert m["schema_version"] == 2
+    assert m["env"]["env_manager"] == "uv"
+    repo_lock = Path(m["code"]["repo_root"]) / "uv.lock"
+    assert m["env"]["uv_lock_sha256"] == hashlib.sha256(repo_lock.read_bytes()).hexdigest()
 
 
 def test_manifest_includes_erddap_lineage_and_teos10():
@@ -595,7 +711,7 @@ def test_manifest_includes_erddap_lineage_and_teos10():
             "data_access_timestamp": "2026-04-30T00:00:00Z",
         },
         duration_sec=1.0,
-        conda_list_dest=None,
+        packages_dest=None,
     )
     assert m["inputs"]["erddap_dataset_id"] == "ArgoFloats"
     assert m["inputs"]["erddap_server_url"].startswith("https://")
@@ -616,7 +732,7 @@ def test_build_manifest_ingestion_config():
         outputs={"aelogs_dir": "/tmp/x"},
         inputs_extra={"erddap_dataset_id": "ArgoFloats"},
         duration_sec=2.0,
-        conda_list_dest=None,
+        packages_dest=None,
     )
     assert m["kind"] == "ingestion"
     assert m["inputs"]["source"] == "erddap"
@@ -1373,7 +1489,6 @@ def test_backfill_metadata_assumed_fields_present(tmp_path):
 
 
 import numpy as np  # noqa: E402
-import sys  # noqa: E402
 from pathlib import Path  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ebus_core.argoebus_gp_physics import GibbsKernel  # noqa: E402
@@ -1870,7 +1985,7 @@ def test_build_manifest_profile_pull_config() -> None:
         outputs={"aelogs_dir": "/tmp/x"},
         inputs_extra={"erddap_dataset_id": "ArgoFloats"},
         duration_sec=2.0,
-        conda_list_dest=None,
+        packages_dest=None,
     )
     assert m["kind"] == "profile_pull"
     assert m["inputs"]["source"] == "erddap"
