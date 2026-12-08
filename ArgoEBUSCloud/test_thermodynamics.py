@@ -41,21 +41,24 @@ def _stub_coast(monkeypatch):
 #   include_out_of_window : also add a point at depth -50 m and +2500 m
 #
 # temp profile: 4 + offset + 12*exp(-z/400)  => ~16 C at surface, ~4 C at depth
-# pres from gsw.p_from_z so it is physically consistent with depth.
+# pres from gsw.p_from_z so it is physically consistent with depth. Exception: the
+# out-of-window point above the sea surface (z = -50 m) gets 0 dbar, because gsw
+# >= 3.6.21 rejects heights above the surface in p_from_z. The vertical cut uses the
+# depth column, not pres, so that point is still dropped.
 # ---------------------------------------------------------------------------
 def make_synthetic_df(
-    coverage="full",
-    temp_offset_C=0.0,
-    n_floats=1,
-    n_bins=1,
-    lat0=35.25,
-    lon0=-124.75,
-    time0=100.0,
-    shallow_max_m=160.0,
-    deep_min_m=1840.0,
-    n_sparse=12,
-    include_out_of_window=False,
-):
+    coverage: str = "full",
+    temp_offset_C: float = 0.0,
+    n_floats: int = 1,
+    n_bins: int = 1,
+    lat0: float = 35.25,
+    lon0: float = -124.75,
+    time0: float = 100.0,
+    shallow_max_m: float = 160.0,
+    deep_min_m: float = 1840.0,
+    n_sparse: int = 12,
+    include_out_of_window: bool = False,
+) -> pd.DataFrame:
     all_depths = np.arange(5.0, 2000.0, 10.0)  # 5, 15, ..., 1995
     if coverage == "full":
         depths = all_depths
@@ -80,7 +83,8 @@ def make_synthetic_df(
                 "lat": blat,
                 "lon": blon,
                 "time_days": btime,
-                "pres": float(gsw.p_from_z(-z, blat)),
+                # Above-surface synthetic point (z < 0): sea-surface pressure, see header.
+                "pres": float(gsw.p_from_z(-z, blat)) if z >= 0 else 0.0,
                 "depth": float(z),
                 "temp": 4.0 + temp_offset_C + 12.0 * np.exp(-z / 400.0),
                 "psal": 34.5,
@@ -354,10 +358,16 @@ def test_single_isolated_bin_always_passes_gate():
 # (a) an input frame with no rows, (b) a frame whose only rows sit outside the
 # [0, 2000] m depth window.
 # ---------------------------------------------------------------------------
-def test_empty_and_all_out_of_window_return_empty_frame():
-    empty_in = pd.DataFrame(
-        columns=["lat", "lon", "time_days", "pres", "depth", "temp", "psal", "platform_number"]
-    )
+def test_empty_and_all_out_of_window_return_empty_frame() -> None:
+    """An input with no rows, or only out-of-window rows, returns an empty frame.
+
+    The no-rows input carries float columns (platform_number as text), like a real
+    Argo frame or an empty Dask partition: an untyped empty frame is object dtype,
+    which gsw >= 3.6.21 rejects, and the pipeline never produces one.
+    """
+    float_cols = ["lat", "lon", "time_days", "pres", "depth", "temp", "psal"]
+    empty_in = pd.DataFrame({c: pd.Series(dtype=float) for c in float_cols})
+    empty_in["platform_number"] = pd.Series(dtype=str)
     result_empty = estimate_ohc_from_raw_bins(empty_in)
     assert isinstance(result_empty, pd.DataFrame)
     assert result_empty.empty
@@ -365,7 +375,8 @@ def test_empty_and_all_out_of_window_return_empty_frame():
     oow_only = pd.DataFrame([
         {
             "lat": 35.25, "lon": -124.75, "time_days": 100.0,
-            "pres": float(gsw.p_from_z(-z, 35.25)), "depth": float(z),
+            # Above-surface point (z < 0): sea-surface pressure; gsw >= 3.6.21 rejects it in p_from_z.
+            "pres": float(gsw.p_from_z(-z, 35.25)) if z >= 0 else 0.0, "depth": float(z),
             "temp": 10.0, "psal": 34.5, "platform_number": "p",
         }
         for z in (-50.0, 2500.0, 3000.0)
