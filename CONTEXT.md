@@ -1,14 +1,14 @@
-# Session Context (2026-12-08)
+# Session Context (2026-12-10)
 
 ## Current Task
-Docker + uv migration [01ff63f] DONE on branch `layer_trends_prior_mean`; open branch decisions in todo [c55b151].
+New direction [57290d5]: estimate deep temperature from near-surface data (satellite, gliders, buoys), Argo corrects. Saved as a discussion topic, no code.
 
 ## Key Decisions
-- Env = `pyproject.toml` + `uv.lock` (Python 3.12): daily `uv run python`, official runs `docker compose run --rm ebus python ArgoEBUSCloud/aebus_cli.py ...`.
-- Checks passed: CI run 48190091514 green; Coiled 1-month ingest from the image matched the conda run exactly; Matern identical, Gibbs moves (report-only).
-- User kept the old conda YAMLs, the `ebus-cloud-env` env and the Coiled test parquet.
+- User order: evaluation audit [e98c09c] and Docker + uv decisions [c55b151] first, then the surface-to-deep brainstorm.
+- Discussion doc: `argo_claude_actions/brainstorming/2026-12-10_surface_to_deep_data_fusion.md` (source facts marked to verify).
+- Older same-idea todo [5890881] cross-linked; merging the two is the user's call.
 
 ## Next Steps
-- Ask the user about [c55b151]: push 3 log commits, merge/PR timing, optional fresh reviewer.
-- Remind the user about their evaluation audit [e98c09c] at session start.
-- Next work item: three possible pipeline issues [b3f6d21]; confirm the user still checks the code.
+- Ask the user about [c55b151]: push 3 log commits, merge/PR timing, reviewer, small fixes.
+- User's audit [e98c09c]: open points listed in its todo entry (block folds, sigma-factor script, restarts).
+- Then brainstorm [57290d5]: start from the stealth-signal question (doc point 1).

@@ -2,6 +2,15 @@
 
 ---
 
+## 2026-12-10 — [57290d5] New direction: estimate the deep from near-surface data; saved as a discussion topic (no code)
+- User 2026-12-10: Argo alone "is proving difficult"; loop in other public data like ECCO does (SCCOOS gliders, coastal buoys, OISST, "anything public"). Plan in the user's words: train on Argo, inputs from satellites, gliders and other near-surface data, "estimate the deep from what happens near the surface, and use the available argo to supplement and correct. Still GPR potentially." Order set by the user: evaluation audit [e98c09c] and Docker + uv decisions [c55b151] first, then this.
+- Claude raised (not decided): a surface-to-deep model cannot see warming that has not surfaced, which is the hypothesis, so the trend may sit in the Argo correction step; reanalysis inputs (ECCO, GLORYS) have assimilated every float and break leave-one-float-out, satellite / glider / buoy inputs do not; ECCO cells about 100 km vs an undercurrent tens of km wide; gliders and CalCOFI reach about 500 m only. Prior art named: Copernicus ARMOR3D.
+- Saved at user request ("save this as a discussion topic"): `argo_claude_actions/brainstorming/2026-12-10_surface_to_deep_data_fusion.md`. New todo [57290d5]; cross-linked with the older same-idea entry [5890881] (2026-10-26). Source facts in the doc are from memory and marked to verify.
+- Evaluation audit [e98c09c] walked through with the user (audit stays the user's, still open). Claude read `kernel_evaluation.py` and `11_ae_kernel_redo.py` today: scaling and skill reference use training casts only, kernels refit per fold, window overlap handled by Diebold-Mariano + HLN (`12_ae_kernel_redo_plots.py:181-214`). Open points for the user written into the todo entry: block folds group by square not float; sigma factors from a scratch script not in the repo; 3 restarts per fit; LOFO for 2015 only; time-scale bound 1000 d.
+- Docker + uv decisions [c55b151] presented again (push 3 log commits, merge/PR timing, reviewer, three small fixes, stale Rossby entries, plan workspace). No answer yet; nothing pushed, nothing deleted.
+
+---
+
 ## 2026-12-08 — [01ff63f] Docker + uv migration (plan `.claude/plans/make-a-plan-for-linear-fiddle-of-b92f50d9-bf2d-4269-b2eb-44af2d62bae2.md`, approved 2026-12-08)
 - Brainstorm decisions (user): approach A (uv daily + one Docker image from the same `uv.lock` for CI and official runs, Coiled ingest included); all four goals (Python 3.12 for skgp, reproducible runs, engineering demo, drop conda); latest versions except pandas < 3 (zarr < 3); numerical gate on Matern rows only; Coiled check with a new 1-month config. Builder check (fresh Plan subagent) found 3 broken steps (cartopy seeding, `CARTOPY_DATA_DIR` semantics, git uid in CI), fixed in the plan.
 - Task 0 DONE (baselines under conda): `conda run -n ebus-cloud-env python -m pytest -q` from repo root: 229 passed, 0 failed, 215 warnings, 68 s. `uvx ruff@0.6.9 check --extend-select W605` (lint-sweep excludes + `mds_for_export`): all checks passed. `AEResults/aelogs/kernel_redo_2015/` copied to `kernel_redo_2015_conda_baseline/` (33 files, `diff -rq` identical).
