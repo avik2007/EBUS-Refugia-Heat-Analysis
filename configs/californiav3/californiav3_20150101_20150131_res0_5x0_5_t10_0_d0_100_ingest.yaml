@@ -1,0 +1,14 @@
+schema_version: 1
+config_kind: ingestion
+region: californiav3
+date_start: '2015-01-01'
+date_end: '2015-01-31'
+lat_step: 0.5
+lon_step: 0.5
+time_step: 10.0
+depth_range:
+- 0
+- 100
+cloud:
+  n_workers: 2
+description: Docker + uv migration check (2026-12-08) — one month, 2 Coiled workers, run from the Docker image to confirm package sync from the uv env; writes its own new parquet to S3

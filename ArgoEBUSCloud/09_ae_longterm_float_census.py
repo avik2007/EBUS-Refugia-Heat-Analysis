@@ -22,7 +22,7 @@ OUTPUT (all in AEResults/aeplots/float_census_california/):
     float_census_california_1999_2025.csv
 
 USAGE:
-    conda run -n ebus-cloud-env python ArgoEBUSCloud/09_ae_longterm_float_census.py
+    uv run python ArgoEBUSCloud/09_ae_longterm_float_census.py
 """
 
 import os
@@ -41,7 +41,6 @@ import cartopy.feature as cfeature
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ebus_core.ae_utils import (
-    get_ebus_registry,
     get_project_paths,
     ensure_ae_dirs,
     get_float_history,

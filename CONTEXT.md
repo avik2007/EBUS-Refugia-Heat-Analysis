@@ -1,16 +1,14 @@
-# Session Context (2026-09-19)
+# Session Context (2026-12-10)
 
 ## Current Task
-Git cleanup (commit dirty tree in groups, tidy stale branches), then spatial moving-window GP pilot.
+New direction [57290d5]: estimate deep temperature from near-surface data (satellite, gliders, buoys), Argo corrects. Saved as a discussion topic, no code.
 
 ## Key Decisions
-- d_0 must become physical (coast vs gyre / undercurrent vs CCS); copying Kuusela & Stein 2018 (local stationary GP,
-  spatial + temporal moving window). Stay Gaussian; Student-t Laplace is unstable, so check kurtosis first.
-- AWS/Coiled optimizer test and the 32 remaining LML sweeps are DEFERRED (nothing launched, no S3 prefix).
-- Gibbs is a signal kernel (spatial part squared-exponential); noise is the separate WhiteKernel.
+- User order: evaluation audit [e98c09c] and Docker + uv decisions [c55b151] first, then the surface-to-deep brainstorm.
+- Discussion doc: `argo_claude_actions/brainstorming/2026-12-10_surface_to_deep_data_fusion.md` (source facts marked to verify).
+- Older same-idea todo [5890881] cross-linked; merging the two is the user's call.
 
 ## Next Steps
-- Plan: `.claude/plans/we-need-to-look-mutable-rabbit.md` (Part A git steps A1-A5, then Part C pilot).
-- Branch `fix/restore-antigravity-hln-vertical-delta` == main; nothing from the d_0 study is committed yet.
-
-Details: `argo_claude_actions/AE_claude_recentactions.md` (2026-09-19).
+- Ask the user about [c55b151]: push 3 log commits, merge/PR timing, reviewer, small fixes.
+- User's audit [e98c09c]: open points listed in its todo entry (block folds, sigma-factor script, restarts).
+- Then brainstorm [57290d5]: start from the stealth-signal question (doc point 1).

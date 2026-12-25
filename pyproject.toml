@@ -1,0 +1,72 @@
+# Project environment for ArgoEBUSAnalysis (replaces the conda env `ebus-cloud-env`, 2026-12-08).
+#
+# WHY: one lock file (uv.lock) defines the environment for daily work (`uv run ...`), for the
+# Docker image used for official runs and CI, and for Coiled workers (package sync copies the
+# client's env). Plan: .claude/plans/make-a-plan-for-linear-fiddle-of-b92f50d9-bf2d-4269-b2eb-44af2d62bae2.md
+#
+# USAGE (from the repo root):
+#   uv sync                      # create/refresh .venv with the default + dev packages
+#   uv sync --group notebooks    # add Jupyter, argopy, seaborn for the root notebooks
+#   uv run python <script>       # run any script in the env
+#   uv run pytest -q             # full test suite (must run from the repo root)
+#
+# This is NOT an installable package (tool.uv.package = false): scripts keep importing
+# ebus_core through their own sys.path inserts, and pytest keeps its default import mode.
+
+[project]
+name = "argo-ebus-analysis"
+version = "0.1.0"
+description = "Argo float kriging of subsurface heat content in Eastern Boundary Upwelling Systems"
+# 3.12: skgp (todo [2466d45]) needs Python >= 3.12. Upper cap keeps the lock on one minor version.
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # Floors come from APIs the code uses; caps are user decisions (2026-12-08).
+    "numpy>=2.0",               # np.trapezoid (profile_ohc.py, argoebus_thermodynamics.py, baroclinic_modes.py)
+    "pandas>=2.2,<3",           # user cap: pandas 3 changes copy-on-write + string dtype -> parquet schema on S3
+    "scipy",
+    "scikit-learn",             # custom GibbsKernel relies on sklearn kernel internals (argoebus_gp_physics.py)
+    "xarray",
+    "gsw",                      # TEOS-10 thermodynamics
+    "cartopy",                  # coastline distance (a GP input) + maps; Natural Earth files fetched at run time
+    "shapely>=2.0",             # shapely.contains_xy (fitted_kernel_maps.py)
+    "matplotlib",
+    "pydantic>=2",              # config schema (field_validator / model_validator)
+    "pyyaml",
+    "requests",                 # ERDDAP profile pulls
+    "dask[dataframe,distributed]",
+    "coiled",                   # cloud ingest (02_ae_cloud_run.py)
+    "s3fs",                     # every pd.read_parquet("s3://...") and the S3 writes
+    "fsspec",
+    "pyarrow",                  # parquet engine for pandas and dask
+    "aiohttp",                  # fsspec HTTP filesystem for dd.read_csv(<ERDDAP URL>)
+    "joblib",                   # 11_ae_kernel_redo.py
+    "netcdf4",                  # xarray engine for compare_holte_mld.py
+    "zarr>=2.18,<3",            # only legacy 01_ae_cloud_ingestion.py (xr.open_zarr); capped with pandas
+    "bottleneck",               # xarray acceleration, carried over from ebus-cloud-env
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff==0.6.9",              # same version as the 2026-10-12 lint sweep
+]
+# Root notebooks and the two legacy modules (ArgoGPR.py, ArgoHeatContentDataCollater.py).
+notebooks = [
+    "jupyterlab",
+    "ipykernel",
+    "ipywidgets",
+    "seaborn",
+    "argopy",
+    "erddapy",
+]
+
+[tool.uv]
+package = false                 # environment only; nothing is built or installed from this repo
+default-groups = ["dev"]        # `uv sync` installs pytest + ruff too
+
+[tool.ruff]
+# Lint-sweep settings (2026-10-12, uvx ruff@0.6.9): default rules plus W605, data/output dirs excluded.
+extend-exclude = [".worktrees", ".git-backup", "ArgoData", "AEResults", "mds_for_export"]
+
+[tool.ruff.lint]
+extend-select = ["W605"]        # invalid escape sequences

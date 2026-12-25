@@ -15,16 +15,17 @@ import time as _time
 from pathlib import Path
 from typing import Any, Dict, Optional, Union
 
-from ebus_core.ae_utils import fmt_dec
-from ebus_core.config_schema import AnalysisConfig, IngestionConfig
+from ebus_core.ae_utils import fmt_dec, get_ebus_registry
+from ebus_core.config_schema import AnalysisConfig, IngestionConfig, ProfilePullConfig
+from ebus_core.profile_pull import request_columns
 from ebus_core.manifest import (
-    ManifestCollisionError, append_registry, canonical_config_dict,
+    append_registry, canonical_config_dict,
     capture_code, capture_env, capture_host, check_collision, config_hash,
-    write_manifest,
+    write_manifest, _find_repo_root,
 )
 
 
-def derive_run_id(cfg: Union[IngestionConfig, AnalysisConfig]) -> str:
+def derive_run_id(cfg: Union[IngestionConfig, AnalysisConfig, ProfilePullConfig]) -> str:
     """
     Reproduce the canonical run_id naming used by existing scripts.
 
@@ -70,6 +71,9 @@ def derive_run_id(cfg: Union[IngestionConfig, AnalysisConfig]) -> str:
     region = cfg.region
     ds = cfg.date_start.strftime("%Y%m%d")
     de = cfg.date_end.strftime("%Y%m%d")
+    if isinstance(cfg, ProfilePullConfig):
+        # A profile pull has no grid steps or depth layer: {region}_{start}_{end}_profiles.
+        return f"{region}_{ds}_{de}_profiles"
     lat = fmt_dec(cfg.lat_step)
     lon = fmt_dec(cfg.lon_step)
     t = fmt_dec(cfg.time_step)
@@ -85,11 +89,11 @@ def derive_run_id(cfg: Union[IngestionConfig, AnalysisConfig]) -> str:
 
 
 def build_manifest(
-    cfg: Union[IngestionConfig, AnalysisConfig],
+    cfg: Union[IngestionConfig, AnalysisConfig, ProfilePullConfig],
     outputs: Dict[str, Any],
     inputs_extra: Dict[str, Any],
     duration_sec: float,
-    conda_list_dest: Optional[Path],
+    packages_dest: Optional[Path],
     cwd: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """
@@ -104,7 +108,8 @@ def build_manifest(
       outputs        — dict of output paths produced by the run (caller fills this)
       inputs_extra   — caller-supplied provenance: parquet_etag, erddap lineage, etc.
       duration_sec   — wall-clock seconds for the pipeline run
-      conda_list_dest— where to save conda list output (None = skip)
+      packages_dest  — where to save the full installed-package list,
+                       name==version per line (None = skip)
       cwd            — working directory for git capture (None = cwd of process)
 
     OUTPUT: dict with these top-level keys:
@@ -112,7 +117,12 @@ def build_manifest(
       config, code, env, inputs, outputs, host
       Ready to pass to write_manifest().
     """
-    kind = "ingestion" if isinstance(cfg, IngestionConfig) else "analysis"
+    if isinstance(cfg, IngestionConfig):
+        kind = "ingestion"
+    elif isinstance(cfg, ProfilePullConfig):
+        kind = "profile_pull"
+    else:
+        kind = "analysis"
 
     # Build inputs block. Analysis carries the S3 parquet pointer + any caller
     # extras (etag, erddap lineage). Ingestion has no upstream S3 input.
@@ -128,10 +138,9 @@ def build_manifest(
     else:
         inputs = {**inputs_extra, "source": "erddap"}
 
-    env_block = capture_env(
-        conda_env_name="ebus-cloud-env",
-        conda_list_dest=conda_list_dest,
-    )
+    # The repo's uv.lock sits at the git root, found the same way capture_code finds it.
+    repo_lock_path = _find_repo_root(Path(cwd) if cwd else Path.cwd()) / "uv.lock"
+    env_block = capture_env(repo_lock_path=repo_lock_path, packages_dest=packages_dest)
     # §A.4: teos10_convention is a convention family tag ("gsw-3.x"), not a pinned
     # version. GSW 3.x changed unit conventions and function signatures vs pre-3.0,
     # so runs with different major versions are not directly comparable. This is
@@ -139,7 +148,8 @@ def build_manifest(
     env_block["teos10_convention"] = "gsw-3.x"
 
     return {
-        "schema_version": 1,
+        # Schema 2 (2026-12-08): env block from uv (lock hash, installed versions), not conda.
+        "schema_version": 2,
         "kind": kind,
         "run_id": derive_run_id(cfg),
         "config_hash": config_hash(cfg),
@@ -263,7 +273,7 @@ def run_analysis(
         },
         inputs_extra={},
         duration_sec=duration,
-        conda_list_dest=aelogs_dir / "conda_list.txt",
+        packages_dest=aelogs_dir / "env_packages.txt",
     )
     write_manifest(manifest, manifest_path)
     if registry_path is not None:
@@ -351,7 +361,7 @@ def run_ingestion(
     manifest = build_manifest(
         cfg, outputs=outputs, inputs_extra=inputs_extra,
         duration_sec=duration,
-        conda_list_dest=aelogs_dir / "conda_list.txt",
+        packages_dest=aelogs_dir / "env_packages.txt",
     )
     write_manifest(manifest, manifest_path)
     if registry_path is not None:
@@ -361,6 +371,111 @@ def run_ingestion(
         "run_id": run_id,
         "manifest_path": str(manifest_path),
         "s3_path": result.get("s3_path"),
+        "duration_sec": duration,
+        "verdict": verdict,
+    }
+
+
+# Default roots for profile-pull runs. Module-level so tests can monkeypatch by symbol name.
+# Manifests go under aelogs (like every run); the bulky monthly CSV cache + parquet go under
+# aedata, which lives inside the gitignored AEResults/ (a bare *.parquet elsewhere would be tracked).
+PROFILE_PULL_AELOGS_DIR = Path("AEResults/aelogs/profile_pull")
+PROFILE_PULL_DATA_DIR = Path("AEResults/aedata/profile_pull")
+
+
+def _call_profile_pull(**kwargs: Any) -> Dict[str, Any]:
+    """
+    Thin shim around ebus_core.profile_pull.pull_profiles; tests monkeypatch this whole function.
+
+    INPUT: kwargs -- forwarded verbatim to pull_profiles (lat, lon, date_start, date_end,
+        columns, out_dir). OUTPUT: the summary dict pull_profiles returns (parquet_path, counts).
+    """
+    from ebus_core.profile_pull import pull_profiles
+
+    return pull_profiles(**kwargs)
+
+
+def run_profile_pull(
+    cfg: ProfilePullConfig,
+    registry_path: Optional[Path] = None,
+    force_overwrite: bool = False,
+) -> Dict[str, Any]:
+    """
+    Execute one profile-level ERDDAP pull end-to-end with manifest + collision detection.
+
+    WHY: gives profile pulls the same reproducibility record (config hash, git SHA, env, counts)
+    as analysis and ingestion runs. Mirrors run_ingestion().
+
+    INPUTS: cfg -- validated ProfilePullConfig. registry_path -- JSONL registry to append to
+        (None = skip). force_overwrite -- if True, delete BOTH this run's aelogs dir and its data
+        dir (monthly CSV cache + parquet) before pulling, bypassing the collision check.
+    OUTPUT: dict with run_id, manifest_path, parquet_path, n_rows, n_profiles, n_floats,
+        duration_sec and verdict ("fresh" or "rerun"). Raises ManifestCollisionError if the same
+        run_id exists with a different config hash.
+    """
+    run_id = derive_run_id(cfg)
+    aelogs_dir = PROFILE_PULL_AELOGS_DIR / run_id
+    data_dir = PROFILE_PULL_DATA_DIR / run_id
+    manifest_path = aelogs_dir / "manifest.json"
+    cfg_hash = config_hash(cfg)
+
+    verdict = "fresh"
+    if force_overwrite and (aelogs_dir.exists() or data_dir.exists()):
+        shutil.rmtree(aelogs_dir, ignore_errors=True)
+        shutil.rmtree(data_dir, ignore_errors=True)
+    else:
+        verdict = check_collision(manifest_path, new_hash=cfg_hash)
+    aelogs_dir.mkdir(parents=True, exist_ok=True)
+
+    # Spatial box comes from the region registry, not the config, so it cannot drift between runs.
+    bounds = get_ebus_registry()[cfg.region]
+    columns = request_columns(cfg.variables, cfg.use_adjusted)
+    dispatch_kwargs = {
+        "lat": tuple(bounds["lat"]),
+        "lon": tuple(bounds["lon"]),
+        "date_start": cfg.date_start,
+        "date_end": cfg.date_end,
+        "columns": columns,
+        "out_dir": data_dir,
+    }
+
+    t0 = _time.time()
+    result = _call_profile_pull(**dispatch_kwargs)
+    duration = _time.time() - t0
+
+    inputs_extra = {
+        "erddap_dataset_id": "ArgoFloats",
+        "erddap_host": "erddap.ifremer.fr",
+        "lat": list(dispatch_kwargs["lat"]),
+        "lon": list(dispatch_kwargs["lon"]),
+        "columns": columns,
+    }
+    outputs = {
+        "aelogs_dir": str(aelogs_dir),
+        "data_dir": str(data_dir),
+        "parquet_path": result.get("parquet_path"),
+        "n_rows": result.get("n_rows"),
+        "n_profiles": result.get("n_profiles"),
+        "n_floats": result.get("n_floats"),
+        "profiles_by_data_mode": result.get("profiles_by_data_mode"),
+    }
+
+    manifest = build_manifest(
+        cfg, outputs=outputs, inputs_extra=inputs_extra,
+        duration_sec=duration,
+        packages_dest=aelogs_dir / "env_packages.txt",
+    )
+    write_manifest(manifest, manifest_path)
+    if registry_path is not None:
+        append_registry(manifest, registry_path, manifest_path)
+
+    return {
+        "run_id": run_id,
+        "manifest_path": str(manifest_path),
+        "parquet_path": result.get("parquet_path"),
+        "n_rows": result.get("n_rows"),
+        "n_profiles": result.get("n_profiles"),
+        "n_floats": result.get("n_floats"),
         "duration_sec": duration,
         "verdict": verdict,
     }

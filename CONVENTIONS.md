@@ -41,9 +41,9 @@ Depth layers: Skin `0–100m`, Source `150–400m`, Background `500–1000m`.
 
 ## Conventions
 
-- **Env**: always `conda run -n ebus-cloud-env python <script>`. Base env lacks packages.
-  Pipeline env = `ArgoEBUSCloud/ocean_cloud.yml` (Python 3.10). Root `ocean_env_clean.yml`
-  (`oceanography`, 3.11) is a different, unrelated env.
+- **Env**: uv (since 2026-12-08). Daily work `uv run python <script>` from the repo root;
+  official runs `docker compose run --rm ebus python ArgoEBUSCloud/aebus_cli.py ...`. Env = `pyproject.toml` + `uv.lock`
+  (Python 3.12). The conda YAMLs (`ArgoEBUSCloud/ocean_cloud.yml`, `ocean_env_clean.yml`) are no longer used.
 - **run_id**: `california_20150101_20151231_res0_5x0_5_t30_0_d0_100` — region, dates,
   `res<lat>x<lon>`, `t<time_step>`, `d<d0>_<d1>`. `d0_100`=Skin, `d150_400`=Source, `d500_1000`=Background.
 - **Common signature**: the reusable analysis/diagnostic functions (`run_diagnostic_inspection`,

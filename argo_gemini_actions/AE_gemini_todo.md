@@ -4,6 +4,18 @@ Last updated: 2026-09-18 (Antigravity session)
 
 ---
 
+## Priority 0 (TOP, 2026-10-08): How do we best use Argo profiles to identify the mixed layer / pycnocline?
+
+- [x] **[e5a2b8c] [For Antigravity] Science Review: robust mixed-layer / pycnocline depth from Argo for the Rossby-radius kernel — COMPLETED (session 2026-10-08)**
+  - **Verdict Delivered:**
+    1. **Decouple $c_1$ from $H_1$ / MLD:** For the Rossby-radius kernel ($R_d = c_1 / f$), skip $H_1$ entirely. Compute $c_1$ directly from the vertical stratification profile $N^2(z)$ via the **Sturm-Liouville eigenvalue problem** (`scipy.linalg.eigh_tridiagonal`), verified with the **WKB integral** ($c_1^{\text{WKB}} = \frac{1}{\pi}\int_{-H}^0 N\,dz$, Chelton et al. 1998, Houry et al. 1987). This completely bypasses the fragile MLD/pycnocline fitting step for $R_d$.
+    2. **$H_1$ in Two-Layer Theory is Thermocline Center, NOT MLD:** Flierl (1978) and Gill (1982) establish that matching mode-1 baroclinic dynamics in a 2-layer model requires $H_1 \approx 200\text{--}300\text{ m}$ (main thermocline depth / zero-crossing of horizontal velocity mode), NOT $h_{mld} \approx 30\text{ m}$. Using $h_{mld}$ collapses $c_1$ and underestimates $R_d$ by a factor of 3 to 10.
+    3. **Mathematical Diagnosis of Tanh Failure & Fix:** Single tanh failed because ocean density does not have a lower plateau; $\sigma_\theta$ continues rising with depth. The mathematical fix is **tanh + linear background** ($\sigma(z) = \sigma_0 + \frac{\Delta \sigma}{2}[1 + \tanh(\frac{z-z_p}{\delta})] + \beta z$, Ji et al. 2025 *Ocean Dyn.*) or **Optimal Linear Fitting / Split-and-Merge** (Chu & Fan 2010 JAOT, 2011).
+    4. **MLD Definition for Diagnostics:** When MLD is needed as a physical diagnostic, use density threshold ($\Delta \sigma_\theta = 0.03\text{ kg/m}^3$ at 10 dbar ref, de Boyer Montégut et al. 2004) or Chu & Fan angle method. MLD ($10\text{--}65\text{ dbar}$) is completely isolated within the Skin Layer ($0\text{--}100\text{ m}$), confirming that the Source Layer ($150\text{--}400\text{ m}$) remains sub-pycnocline year-round (insulating "Stealth Warming").
+  - Reference files: `argo_claude_actions/AE_claude_recentactions.md` (2026-10-08 entries), `AEResults/aeplots/holte_compare/worst_profiles.csv`, Rossby plan `.claude/plans/rossby-radius-kernel-plan.md`.
+
+---
+
 ## Priority 1: Gibbs Non-Stationary GPR (RG-Gibbs)
 
 **Objective:** Implement and validate the Gibbs kernel to resolve coastal refugia.

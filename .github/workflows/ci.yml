@@ -1,0 +1,50 @@
+# CI for ArgoEBUSAnalysis (Docker + uv plan, 2026-12-08).
+#
+# WHY: every push and pull request re-checks that the locked environment installs, lints clean,
+# and passes the test suite, both in the uv env (daily-work path) and inside the Docker image
+# (official-run path), so the two cannot drift apart.
+#
+# Job `test`:   uv sync --locked, ruff, pytest from the repo root (tests assume the repo root).
+# Job `docker`: build the image from the same uv.lock, run pytest inside it as the runner's
+#               uid (the image's GIT_CONFIG_* env lets git read the mounted checkout).
+# Tests download two Natural Earth shapefiles on a cold cache; the uv job caches them.
+
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.10.12"
+          enable-cache: true
+      - name: Cache Natural Earth shapefiles (cartopy)
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/cartopy
+          key: cartopy-naturalearth-v1
+      - name: Install locked environment
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check .
+      - name: Tests
+        run: uv run pytest -q -p no:cacheprovider
+        env:
+          MPLBACKEND: Agg
+
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t ebus-refugia:ci --build-arg EBUS_IMAGE=ebus-refugia:ci .
+      - name: Tests inside the image
+        run: >
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/app" -w /app
+          ebus-refugia:ci pytest -q -p no:cacheprovider

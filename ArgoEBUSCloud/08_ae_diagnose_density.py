@@ -1,10 +1,41 @@
+"""
+Data-density diagnostic for binned-OHC parquet runs: how many bins, floats and observations per
+bin each region/layer actually has.
+
+WHY THIS FILE EXISTS: written 2026-04-01 (Antigravity, commit d8d94e6) during the FX2 / GPR-regression
+investigation, to confirm the "data desert" hypothesis: windows with too few occupied bins make the
+GP underdetermined. It compares the california (30 d bins) and californiav2 (10 d bins) runs
+across the Skin / Source / Background layers.
+
+STATUS (2026-10-12): one-off diagnostic, run by hand (`python 08_ae_diagnose_density.py` from
+ArgoEBUSCloud/). Not called by the runner or tests. It follows the shared pipeline signature
+contract (CONVENTIONS.md).
+
+CAVEATS: reads straight from S3 (needs AWS credentials and the ingestion parquet). The printed
+labels say "10d" even for 30 d-bin runs.
+"""
+from typing import Any
+
 import pandas as pd
-import numpy as np
-import os
-import sys
 from ebus_core.ae_utils import get_ae_config
 
-def diagnose_density(region="california", lat_step=0.5, lon_step=0.5, time_step=10.0, depth_range=(0, 100)):
+def diagnose_density(region: str = "california", lat_step: float = 0.5, lon_step: float = 0.5,
+                     time_step: float = 10.0,
+                     depth_range: tuple[float, float] = (0, 100)) -> dict[str, Any] | None:
+    """
+    Load one binned-OHC parquet from S3 and print its sampling-density statistics.
+
+    WHY: a sparse window (few occupied lat/lon bins) is a likely cause of high GPR RMSRE.
+    This measures the density directly instead of inferring it from the fit.
+
+    INPUTS: region -- registry key (e.g. "california", "californiav2"). lat_step, lon_step -- bin
+        size in degrees. time_step -- bin width in days. depth_range -- (top, bottom) in metres,
+        positive down. Together they rebuild the run_id of the ingestion parquet.
+    OUTPUT: dict with region, depth (the depth_range), n_rows (parquet row count), n_bins (unique
+        lat_bin/lon_bin/time_bin groups, i.e. occupied 3D grid cells; <= n_rows),
+        n_floats (unique platform_number, or "N/A"), and median_bins_per_10d (median occupied bins
+        per time_bin, 0 if there is no time_bin column). Returns None if the parquet cannot be read.
+    """
     config = get_ae_config(
         region=region,
         lat_step=lat_step,
@@ -26,13 +57,15 @@ def diagnose_density(region="california", lat_step=0.5, lon_step=0.5, time_step=
     n_floats = df['platform_number'].nunique() if 'platform_number' in df.columns else "N/A"
     
     # Calculate density metrics
-    # Unique 3D bins (lat/lon/time)
+    # Unique 3D bins (lat/lon/time). Can be < n_rows if a bin holds several rows
+    # (e.g. one row per float), so it is the true count of occupied grid cells.
     n_bins = len(df.groupby(['lat_bin', 'lon_bin', 'time_bin']).size())
-    
+
     # Average points per 10-day bin
     avg_per_bin = df['n_raw_points'].mean() if 'n_raw_points' in df.columns else "N/A"
-    
-    print(f"   ✅ Rows (3D Bins): {n_rows:,}")
+
+    print(f"   ✅ Rows          : {n_rows:,}")
+    print(f"   ✅ Unique 3D Bins: {n_bins:,}")
     print(f"   ✅ Unique Floats : {n_floats}")
     print(f"   ✅ Avg Obs/Bin   : {avg_per_bin}")
     
@@ -48,6 +81,7 @@ def diagnose_density(region="california", lat_step=0.5, lon_step=0.5, time_step=
         "region": region,
         "depth": depth_range,
         "n_rows": n_rows,
+        "n_bins": n_bins,
         "n_floats": n_floats,
         "median_bins_per_10d": time_counts.median() if 'time_bin' in df.columns else 0
     }

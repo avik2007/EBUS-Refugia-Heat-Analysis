@@ -2,7 +2,7 @@
 Backfill legacy aelogs runs into configs/ schema.
 
 Usage:
-    conda run -n ebus-cloud-env python ArgoEBUSCloud/10_ae_backfill_configs.py
+    uv run python ArgoEBUSCloud/10_ae_backfill_configs.py
 
 Writes one configs/{region}/{run_id}.yaml per aelogs dir.
 """

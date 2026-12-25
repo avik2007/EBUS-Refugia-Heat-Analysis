@@ -1,0 +1,16 @@
+# Profile-level Argo pull, californiav3 box (lat 30-48, lon -135 to -115), calendar 2003.
+# Purpose: individual T/S/P profiles (adjusted values + QC flags) for MLD / N^2 / Rossby-radius work and
+# the per-profile comparison against Holte et al. 2017. Run: aebus pull <this file>.
+# Local only: no S3, no Coiled. Output: AEResults/aedata/profile_pull/<run_id>/profiles.parquet.
+schema_version: 1
+config_kind: profile_pull
+region: californiav3
+date_start: "2003-01-01"
+date_end: "2003-12-31"
+variables: [pres, temp, psal]
+use_adjusted: true
+qc:
+  argo_qc_flags_accepted: [1, 2]   # lenient; analysis code applies it (strict would be [1])
+chunk: month
+legacy_backfill: false
+description: "2003 adjusted-value profile pull for the 2001-2025 Rossby radius and heat content record (todo e7a40b2); same settings as the 2015 pull."

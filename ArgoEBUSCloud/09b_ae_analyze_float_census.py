@@ -20,7 +20,7 @@ WHAT IT SAVES (same subfolder as census data):
     float_census_mean_density.png    — Cartopy map of mean float density over all years
 
 USAGE:
-    conda run -n ebus-cloud-env python ArgoEBUSCloud/09b_ae_analyze_float_census.py
+    uv run python ArgoEBUSCloud/09b_ae_analyze_float_census.py
 """
 
 import os
@@ -256,7 +256,7 @@ def plot_mean_density(census, census_dir):
 # Analysis 4 — Domain recommendation helper
 # ---------------------------------------------------------------------------
 
-def print_domain_recommendation(persistence, census):
+def print_domain_recommendation(persistence: pd.DataFrame, census: pd.DataFrame) -> None:
     """
     Identifies cells that had floats in >= MIN_YEARS_PRESENT out of all years,
     sorted by mean n_floats descending.
@@ -270,6 +270,13 @@ def print_domain_recommendation(persistence, census):
       - Define the new domain bounds that will prevent Source Layer GPR regression
 
     Also prints the implied bounding box (min/max lat/lon of qualifying cells).
+
+    INPUTS: persistence -- one row per (lat_bin, lon_bin) cell, with year_count (number of years
+        the cell had >= 1 float) and mean_n_floats, from analyze_persistent_hotspots().
+        census -- raw float census (year, lat_bin, lon_bin, n_floats; bins in degrees) from
+        load_census(); used only to count the total number of years.
+    OUTPUT: None. Prints the qualifying cells (year_count >= MIN_YEARS_PRESENT) and their bounding
+        box in degrees, padded by 2.5 degrees on each side.
     """
     total_years = census["year"].nunique()
     qualifying = (
@@ -277,7 +284,7 @@ def print_domain_recommendation(persistence, census):
         .sort_values("mean_n_floats", ascending=False)
     )
 
-    print(f"\n[analyze] === CALIFORNIAV3 DOMAIN RECOMMENDATION DATA ===")
+    print("\n[analyze] === CALIFORNIAV3 DOMAIN RECOMMENDATION DATA ===")
     print(f"Cells present in >= {MIN_YEARS_PRESENT}/{total_years} years, "
           f"sorted by mean n_floats:")
     print(qualifying.to_string(index=False))
@@ -287,10 +294,10 @@ def print_domain_recommendation(persistence, census):
         lat_max = qualifying["lat_bin"].max() + 2.5
         lon_min = qualifying["lon_bin"].min() - 2.5
         lon_max = qualifying["lon_bin"].max() + 2.5
-        print(f"\n[analyze] Implied bounding box of qualifying cells:")
+        print("\n[analyze] Implied bounding box of qualifying cells:")
         print(f"  lat: [{lat_min}, {lat_max}]")
         print(f"  lon: [{lon_min}, {lon_max}]")
-        print(f"  (Gemini should refine these bounds based on oceanographic rationale)")
+        print("  (Gemini should refine these bounds based on oceanographic rationale)")
     else:
         print("[analyze] WARNING: No cells meet the persistence threshold.")
 

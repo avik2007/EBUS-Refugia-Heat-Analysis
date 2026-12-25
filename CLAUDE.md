@@ -19,8 +19,8 @@ New pipeline runs should be driven by YAML configs in `configs/<region>/`, not b
 
 **Preferred sequence for any new run:**
 1. Create or copy a YAML config in `configs/<region>/`.
-2. Validate: `conda run -n ebus-cloud-env python ArgoEBUSCloud/aebus_cli.py validate <config.yaml>`
-3. Dispatch: `aebus_cli.py analyze <config.yaml>` or `aebus_cli.py ingest <config.yaml>`
+2. Validate: `uv run python ArgoEBUSCloud/aebus_cli.py validate <config.yaml>`
+3. Dispatch in the Docker image: `docker compose run --rm ebus python ArgoEBUSCloud/aebus_cli.py analyze <config.yaml>` (or `ingest`, `pull`)
 4. Inspect: `aebus_cli.py list --region <region>` / `aebus_cli.py show <run_id>`
 
 **Escape hatch:** the underlying scripts (`02_ae_cloud_run.py`, `05_ae_update_tomatern0.5.py`, `07_ae_deeper_layers.py`) still work directly for one-off exploration. Do not delete or refactor them — they are the canonical pipeline implementations that the runner layer delegates to.
@@ -96,14 +96,18 @@ Key directories:
 - No emojis unless the user uses them.
 - When referencing code, use `file:line_number` format.
 - Prefer editing existing files over creating new ones.
-- Do NOT add docstrings, comments, or type annotations to code that wasn't changed.
-- **Always write verbose comments for any code you write or modify.** Every function must have a header comment explaining what it does, why it exists, what inputs mean physically, and what the output represents. Inline comments should explain non-obvious logic step by step. Code can be brief; comments should be thorough. The goal is that a human reading the code cold can follow every decision.
+- **Documentation and type hints are mandatory on ALL code you write or modify, with no exemptions.** That includes scratch scripts, exploration scripts, throwaway pilots, tests, and helper functions. "It's just a quick script" is never an excuse.
+  - **Module docstring:** why the file exists, its STATUS/USAGE (who calls it, how many real runs, whether it is superseded), method, and caveats.
+  - **Every function:** a header docstring covering what it does, why it exists, what each input means physically (with units), and what the output represents. Add inline comments for every non-obvious step. Code can be brief; comments should be thorough. The goal is that a human reading the code cold can follow every decision.
+  - **Type hints on every signature:** all parameters and the return type.
+- **Before reporting any code as done, check that every function has a docstring and every signature has type hints. If anything is missing, fix it first. Skipping this check is a violation.** (Violated 2026-09-20 on `rossby_2015_plots.py` and the pilot code; see lesson in `AE_claude_lessons.md`.)
+- Do NOT add docstrings, comments, or type annotations to code you did not write or modify.
 
 ---
 
 ## Hard-Won Rules
 
-**Always use `ebus-cloud-env`**: `conda run -n ebus-cloud-env python <script>`. Base env lacks all packages.
+**Use uv and Docker, not conda** (since 2026-12-08): daily work `uv run python <script>` from the repo root (`uv sync` once; `uv sync --group notebooks` for Jupyter/argopy). Official registry runs (analyze, ingest, pull): `docker compose run --rm ebus python ArgoEBUSCloud/aebus_cli.py ...`. Rebuild the image (`docker compose build`) after any change to `pyproject.toml` / `uv.lock`. The `ebus-cloud-env` conda env is no longer used.
 
 **Pipeline tools share a common signature**: every analysis/diagnostic function must be importable with `(region, lat_step, lon_step, time_step, depth_range)` — matching `run_diagnostic_inspection()`. No module-level constants. Enables serial calls across regions/layers in one script.
 
@@ -112,6 +116,20 @@ Key directories:
 **Verify a todo item is still open before presenting it**: check `git log` and grep the tests/code, and cite the evidence (test names, commit). Todo entries go stale (e.g. the GibbsKernel tests were listed as pending after they existed — lesson #7).
 
 **`/interrupt` command**: type `/interrupt` at any time to halt execution and write a checkpoint to `argo_claude_actions/checkpoint.md`. Resumes cleanly in the next message.
+
+**Log after EVERY step**: when a plan step finishes, immediately append to `AE_claude_recentactions.md` (what, evidence) and update `AE_claude_todo.md` before starting the next step. Never batch to the end.
+
+**Name tasks in plain words when talking to the user**: hex codes identify tasks in files; the user does not memorize them. Say what the task is first, code in parentheses at most. Never ask a question that rests on a bare code (lesson #13).
+
+**Verify pipeline claims against code, not specs**: e.g. we do NOT use the RG mean (`climatology_source` is only a label); the GPR target is `StandardScaler`-ed `ohc_per_m`. Grep before asserting what the pipeline does (lesson #8).
+
+**Verify definitions by parsing**: use `ast` or ruff (F821/F841), not grep alone. Text search matches commented-out code. Verify every fact behind an option before offering it to the user (lesson #10).
+
+**Never clip or drop anomalous physical values by default** (e.g. negative N²): keep them in the math when it allows, record diagnostics, and offer any clip as a user tradeoff (lesson #11).
+
+**Search the chat archive before saying a science claim has no source**: exported Gemini chats live in `AE_LLM_Research/`. Use several phrasings and state what was searched. Chat text is a trail, not a citation (lesson #12).
+
+**Kilometers only**: all distances and length scales in km, never degrees: code, plots, CSVs, messages. Name artifacts by full path. Kernels are the trend method (kernel -> OHC maps per layer -> layer trends); never frame them as optional (lesson #14).
 
 **`AEResults/` is at `ArgoEBUSAnalysis/`**, not inside `ArgoEBUSCloud/`. Paths must traverse up: `os.path.join(base_dir, "..", "AEResults", ...)`.
 

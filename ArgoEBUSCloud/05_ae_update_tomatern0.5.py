@@ -39,10 +39,11 @@ Script 03 (2D-RBF, window=30) is preserved as the historical baseline.
 """
 
 import pandas as pd
-import numpy as np
 import matplotlib.pyplot as plt
 import os
 import gc
+from datetime import date
+from typing import Any
 from ebus_core.ae_utils import get_ae_config, ensure_ae_dirs
 from ebus_core.argoebus_gp_physics import (
     analyze_rolling_correlations,
@@ -51,16 +52,42 @@ from ebus_core.argoebus_gp_physics import (
 )
 
 
-def run_diagnostic_inspection(region="california", lat_step=0.5, lon_step=0.5,
-                              time_step=10.0, depth_range=(0, 100),
-                              run_suffix="",
-                              spatial_ls_upper_bound=10,
-                              time_ls_bounds_days=(15.0, 45.0),
-                              step_size_days=10,
-                              kernel_type="matern0.5",
-                              gibbs_params=None,
-                              date_start=None, date_end=None,
-                              **_):
+def run_diagnostic_inspection(region: str = "california", lat_step: float = 0.5, lon_step: float = 0.5,
+                              time_step: float = 10.0, depth_range: tuple[float, float] = (0, 100),
+                              run_suffix: str = "",
+                              spatial_ls_upper_bound: float = 10,
+                              time_ls_bounds_days: tuple[float, float] = (15.0, 45.0),
+                              step_size_days: float = 10,
+                              kernel_type: str = "matern0.5",
+                              gibbs_params: dict[str, Any] | None = None,
+                              date_start: date | None = None, date_end: date | None = None,
+                              **_: Any) -> None:
+    """
+    Canonical Skin/Source/Background-layer GPR diagnostic: rolling 3D (lat, lon, time) GP fit
+    over one year of binned OHC, with snapshots, audit CSV, CV pickle and physics plots saved.
+
+    WHY: this is the analysis entry point the MLOps runner dispatches to
+    (ebus_core/runner.py). It replaced 03_ae_inspect_data.py with the configuration chosen by the
+    RMSRE (C2), temporal (T1-T3) and spatial (S1-S2) experiments; see the module docstring.
+
+    INPUTS: region, lat_step, lon_step, time_step, depth_range -- shared pipeline contract that
+        rebuilds the ingestion run_id. Units: degrees for the lat/lon steps, days for time_step,
+        metres positive down for the (top, bottom) depth_range.
+        run_suffix -- extra tag appended to the output folder name ("" for the canonical run).
+        spatial_ls_upper_bound -- upper bound on the spatial length scales, in StandardScaler units.
+        time_ls_bounds_days -- (lower, upper) bound on the time length scale, in days.
+        step_size_days -- stride between rolling-window centres, in days (window width is fixed at
+        45 d). kernel_type -- "matern0.5", "gibbs" or another analyze_rolling_correlations kernel.
+        gibbs_params -- GibbsKernel settings (l_min_km, l_max_km, d_transition_*, k_steepness_*,
+        anisotropy_*) built by the runner; only used when kernel_type == "gibbs".
+        date_start, date_end -- analysis year as datetime.date; None keeps the registry default.
+        **_ -- extra runner kwargs, accepted and ignored.
+    OUTPUT: None. Writes AEResults/aeplots/snapshot_<output_run_id>/ (real-kernel snapshots at window centre;
+        none for kernel_type "rbf") and
+        AEResults/aelogs/<output_run_id>/ (audit CSV, CV pickle, physics PNGs), where
+        output_run_id = run_id + kernel suffix (e.g. "_3dmatern_w45") + run_suffix. Prints an
+        RMSRE / Std-Z summary. Returns early with a printed message if the parquet cannot be read.
+    """
     # --- 1. SETUP & HOUSEKEEPING ---
     # get_ae_config builds the run_id used to locate the S3 parquet. The S3
     # key is unchanged from script 03 — same data, different analysis config.
@@ -147,42 +174,8 @@ def run_diagnostic_inspection(region="california", lat_step=0.5, lon_step=0.5,
         spatial_ls_upper_bound=spatial_ls_upper_bound,
     )
 
-    # --- 3. SAVE KRIGING SNAPSHOTS TO AEResults/aeplots ---
-    # One PNG per window center, collected in a subfolder named by output_run_id.
-    plot_dir = os.path.join(base_path, "..", "AEResults", "aeplots")
-    if not os.path.exists(plot_dir):
-        os.makedirs(plot_dir, exist_ok=True)
-
-    print(f"Saving kriging snapshots to: {plot_dir}")
-
-    for target_t in results_df['window_center']:
-        # plot_kriging_snapshot requires mode='2D' feature_cols (spatial only).
-        # The time dimension is used in training but not in the 2D map output.
-        fig = plot_kriging_snapshot(
-            df_raw=df,
-            results_df=results_df,
-            target_date=target_t,
-            feature_cols=['lat_bin', 'lon_bin'],
-            time_col='time_bin',
-            grid_res=0.25
-        )
-
-        if fig is None:
-            print(f"   SKIPPED: Not enough data in window {int(target_t)}")
-            continue
-
-        # Each snapshot is written to a named subfolder keyed by output_run_id,
-        # not config['run_id'], so it is co-located with the audit CSV below.
-        snapshot_name = f"snapshot_{output_run_id}_day{int(target_t)}.png"
-        holding_folder_path = os.path.join(plot_dir, f"snapshot_{output_run_id}")
-        os.makedirs(holding_folder_path, exist_ok=True)
-        save_path = os.path.join(holding_folder_path, snapshot_name)
-
-        fig.savefig(save_path, dpi=150, bbox_inches='tight', transparent=False)
-        plt.close(fig)
-        gc.collect()
-
-    # --- 4. SAVE NUMERICAL DATA (AUDIT CSV, CV PICKLE, PHYSICS PNGs) ---
+    # --- 3. SAVE NUMERICAL DATA (AUDIT CSV, CV PICKLE, PHYSICS PNGs) ---
+    # Saved BEFORE the snapshots (2026-12-25, [4e81fa6]) so a map that fails to draw cannot lose the fit.
     # All output artifacts use output_run_id so they land in a separate folder
     # from the deprecated 2D-RBF results.
     data_out_dir = os.path.join(base_path, "..", "AEResults", "aelogs", output_run_id)
@@ -200,6 +193,49 @@ def run_diagnostic_inspection(region="california", lat_step=0.5, lon_step=0.5,
     plot_physics_history(results_df, cv_details=None, time_unit='days',
                          save_dir=data_out_dir, run_id=output_run_id)
 
+    # --- 4. SAVE KRIGING SNAPSHOTS TO AEResults/aeplots ---
+    # One PNG per window center, collected in a subfolder named by output_run_id.
+    plot_dir = os.path.join(base_path, "..", "AEResults", "aeplots")
+    if not os.path.exists(plot_dir):
+        os.makedirs(plot_dir, exist_ok=True)
+
+    # plot_kriging_snapshot rebuilds only the Matern and Gibbs fits, so an rbf run gets its audit but no maps.
+    if kernel_type == 'rbf':
+        print("Skipping kriging snapshots: maps are drawn only for the matern0.5 and gibbs kernels.")
+        snapshot_centers = []
+    else:
+        print(f"Saving kriging snapshots to: {plot_dir}")
+        snapshot_centers = results_df['window_center']
+
+    for target_t in snapshot_centers:
+        # Draws the real fitted kernel (fixed 2026-11-14, [a90c2e7]; it used an RBF proxy before).
+        # window_size_days must equal the 45 passed to analyze_rolling_correlations above, and
+        # gibbs_params supplies the fixed l_min_km/l_max_km the results table does not store.
+        fig = plot_kriging_snapshot(
+            df_raw=df,
+            results_df=results_df,
+            target_date=target_t,
+            kernel_type=kernel_type,
+            window_size_days=45,
+            gibbs_params=gibbs_params,
+            grid_res=0.25
+        )
+
+        if fig is None:
+            print(f"   SKIPPED: Not enough data in window {int(target_t)}")
+            continue
+
+        # Each snapshot is written to a named subfolder keyed by output_run_id,
+        # not config['run_id'], so it is named like the audit CSV's folder above.
+        snapshot_name = f"snapshot_{output_run_id}_day{int(target_t)}.png"
+        holding_folder_path = os.path.join(plot_dir, f"snapshot_{output_run_id}")
+        os.makedirs(holding_folder_path, exist_ok=True)
+        save_path = os.path.join(holding_folder_path, snapshot_name)
+
+        fig.savefig(save_path, dpi=150, bbox_inches='tight', transparent=False)
+        plt.close(fig)
+        gc.collect()
+
     # --- 5. PRINT SUMMARY ---
     # rmsre is stored as a decimal fraction (e.g. 0.0386 = 3.86%).
     # Multiply by 100 for display and compare against 0.05 for the 5% threshold.
@@ -216,7 +252,7 @@ def run_diagnostic_inspection(region="california", lat_step=0.5, lon_step=0.5,
     print(f"  Std Z range:  {z_vals.min():.2f} – {z_vals.max():.2f}")
     print(f"\n  Audit CSV: {audit_path}")
     print(f"  CV Pickle: {cv_path}")
-    print(f"PIPELINE COMPLETE.")
+    print("PIPELINE COMPLETE.")
 
 
 if __name__ == "__main__":

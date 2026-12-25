@@ -6,14 +6,17 @@ Responsibilities:
   free-form fields like description).
 - Compute a sha256 hash of the canonical dict — the run identity used by
   the collision detector.
-- Capture run-time provenance: git SHA, conda env, host, timing.
+- Capture run-time provenance: git SHA, uv environment (lock hash, installed
+  package versions, Docker image label), host, timing.
 - Read/write manifest.json files and append to the JSONL run registry.
 
 The manifest is the bridge between a config (what was asked for) and its
 outputs (what was produced). Once written, a manifest is immutable.
 """
 import hashlib
+import importlib.metadata
 import json
+import os
 import platform as _platform
 import socket
 import subprocess
@@ -78,8 +81,8 @@ def config_hash(cfg: BaseModel) -> str:
 
 # Whitelisted package names inlined into every manifest's key_packages dict.
 # §A.4: scipy added to support TEOS-10 / gsw calculations.
-# Bumping this list requires a schema_version increment; full conda_list.txt
-# is the authoritative source for the complete environment snapshot.
+# Bumping this list requires a schema_version increment; the full env_packages.txt
+# (every installed distribution as name==version) is the authoritative snapshot.
 KEY_PACKAGES = (
     "scikit-learn", "xarray", "numpy", "pandas", "gsw",
     "coiled", "dask", "matplotlib", "cartopy", "scipy",
@@ -130,36 +133,76 @@ def capture_code(cwd: Optional[Path] = None) -> Dict[str, Any]:
 
 
 def capture_env(
-    conda_env_name: str,
-    conda_list_dest: Optional[Path],
+    repo_lock_path: Path,
+    packages_dest: Optional[Path],
 ) -> Dict[str, Any]:
-    # Snapshot the Python execution environment for reproducibility.
-    # Always inlines the KEY_PACKAGES dict (versions or "MISSING" sentinel).
-    # If conda_list_dest is given, writes the full conda list --json output there
-    # so the manifest can reference it for exact env reconstruction.
-    # Input: conda_env_name — name of the active conda environment (e.g. "ebus-cloud-env")
-    # Input: conda_list_dest — optional path to write full conda list JSON to; None = skip
-    # Output: dict with conda_env_name, python_version, key_packages dict, and
-    #         optionally conda_list_full (path to the written file)
-    # Raises: subprocess.CalledProcessError if conda list fails
-    full = subprocess.run(
-        ["conda", "list", "--json", "-n", conda_env_name],
-        capture_output=True, text=True, check=True,
-    ).stdout
-    parsed = json.loads(full)
-    versions = {pkg["name"]: pkg["version"] for pkg in parsed}
-    key_pkgs = {name: versions.get(name, "MISSING") for name in KEY_PACKAGES}
+    """Snapshot the running interpreter's environment (uv) for reproducibility.
+
+    WHY: replaces the old `conda list -n ebus-cloud-env` call (manifest schema 1),
+    which failed wherever conda was absent (Docker, CI) and could disagree with the
+    interpreter actually running. Everything here is read from the running
+    interpreter, so the record always describes the env that produced the run.
+
+    WHICH LOCK: the env was built from one uv.lock. Inside the Docker image that is
+    the copy baked in at build time, whose path the image sets in EBUS_LOCK_PATH.
+    Outside Docker it is the repo's own uv.lock. If the repo lock differs from the
+    lock that built the env (lock edited after the image was built), the record
+    says so (repo_lock_matches = False) and a warning goes to stderr.
+
+    INPUTS:
+      repo_lock_path -- path to the repo's uv.lock (repo root).
+      packages_dest  -- where to write the full installed-package list, one
+                        "name==version" line per distribution; None = skip.
+
+    OUTPUT: dict with env_manager ("uv"), python_version ("3.12.x"),
+      uv_lock_sha256 (hex SHA-256 of the lock that built the env),
+      repo_lock_matches (bool), image (EBUS_IMAGE label, None outside Docker),
+      key_packages ({name: version or "MISSING"} for KEY_PACKAGES), and
+      packages_full (path of the written list) when packages_dest is given.
+    """
+    repo_lock_path = Path(repo_lock_path)
+    # The lock that built this env: the image's baked-in copy if set, else the repo's.
+    image_lock = os.environ.get("EBUS_LOCK_PATH")
+    env_lock_path = Path(image_lock) if image_lock else repo_lock_path
+    env_lock_sha = hashlib.sha256(env_lock_path.read_bytes()).hexdigest()
+    repo_lock_sha = hashlib.sha256(repo_lock_path.read_bytes()).hexdigest()
+    repo_lock_matches = env_lock_sha == repo_lock_sha
+    if not repo_lock_matches:
+        # Not fatal: installed versions below are still exact; the lock hash just
+        # names the image's lock, not the repo's current one. Rebuild the image to fix.
+        print(
+            f"WARNING: repo uv.lock ({repo_lock_path}) differs from the lock that built "
+            f"this environment ({env_lock_path}); rebuild the Docker image.",
+            file=sys.stderr,
+        )
+
+    # Versions come from the running interpreter's installed distributions.
+    # "MISSING" keeps the schema-1 sentinel for a package that is not installed.
+    key_pkgs: Dict[str, str] = {}
+    for name in KEY_PACKAGES:
+        try:
+            key_pkgs[name] = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            key_pkgs[name] = "MISSING"
 
     out: Dict[str, Any] = {
-        "conda_env_name": conda_env_name,
+        "env_manager": "uv",
         "python_version": ".".join(map(str, sys.version_info[:3])),
+        "uv_lock_sha256": env_lock_sha,
+        "repo_lock_matches": repo_lock_matches,
+        "image": os.environ.get("EBUS_IMAGE"),
         "key_packages": key_pkgs,
     }
-    if conda_list_dest is not None:
-        conda_list_dest = Path(conda_list_dest)
-        conda_list_dest.parent.mkdir(parents=True, exist_ok=True)
-        conda_list_dest.write_text(full)
-        out["conda_list_full"] = str(conda_list_dest)
+    if packages_dest is not None:
+        packages_dest = Path(packages_dest)
+        packages_dest.parent.mkdir(parents=True, exist_ok=True)
+        # Full snapshot, sorted case-insensitively so diffs between runs are readable.
+        lines = sorted(
+            {f"{dist.name}=={dist.version}" for dist in importlib.metadata.distributions()},
+            key=str.lower,
+        )
+        packages_dest.write_text("\n".join(lines) + "\n")
+        out["packages_full"] = str(packages_dest)
     return out
 
 

@@ -1,8 +1,9 @@
 """
 Pydantic models for ArgoEBUS pipeline configs.
 
-Two top-level configs exist: IngestionConfig (drives script-02 logic) and
-AnalysisConfig (drives script-05/07 logic). Both validate strictly: unknown
+Three top-level configs exist: IngestionConfig (drives script-02 logic),
+AnalysisConfig (drives script-05/07 logic) and ProfilePullConfig (profile-level
+ERDDAP pulls, ebus_core/profile_pull.py). All validate strictly: unknown
 fields raise. Cross-field rules (e.g., bin-aliasing prevention) live as
 model_validators.
 
@@ -635,13 +636,101 @@ class AnalysisConfig(BaseModel):
         return self
 
 
-def load_config(path: Union[str, Path]) -> Union[IngestionConfig, AnalysisConfig]:
-    # Parse a YAML config file and return the matching validated Pydantic model.
-    # Dispatches on the top-level config_kind field ('ingestion' or 'analysis').
-    # Input: path — filesystem path to a .yaml config file
-    # Output: IngestionConfig or AnalysisConfig with all fields validated.
-    # Raises: ValueError if the file is not a YAML mapping, or config_kind is missing/unknown.
-    # Raises: pydantic.ValidationError if any field fails schema validation.
+class ProfilePullConfig(BaseModel):
+    """
+    Drives a profile-level Argo pull from Ifremer ERDDAP (one row per pressure level of every
+    profile in the region box), cached locally under AEResults/aedata/profile_pull/<run_id>/.
+
+    WHY: MLD, N^2 and the Rossby deformation radius need individual T/S/P profiles, which the
+    binned OHC parquets of IngestionConfig cannot give. One config = one reproducible pull,
+    recorded in a manifest and the run registry like every other run.
+
+    STATUS (2026-10-07): new kind, used by `aebus pull`. Local only: no S3, no Coiled.
+    The spatial bounds come from the region registry (get_ebus_registry), not from this config,
+    so there is no lat/lon/time step and no depth_range here.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[1] = 1
+    config_kind: Literal["profile_pull"] = "profile_pull"
+
+    region: str
+    date_start: dt.date
+    date_end: dt.date
+
+    # Base ERDDAP variable names to request: pres (dbar), temp (degC ITS-90), psal (PSU).
+    variables: List[str] = Field(default_factory=lambda: ["pres", "temp", "psal"])
+    # True: also request <var>_adjusted and <var>_adjusted_qc (delayed-mode corrected values + flags).
+    use_adjusted: bool = True
+    # QC flags a profile level must carry to count as usable downstream; recorded here so the
+    # pull is reproducible. The pull itself stores all flags: filtering happens in analysis code.
+    qc: QCPolicyBlock = Field(default_factory=QCPolicyBlock)
+    # Request granularity; one cached CSV per chunk. Only calendar months are supported.
+    chunk: Literal["month"] = "month"
+
+    legacy_backfill: bool = False
+    description: str = ""
+
+    @field_validator("region")
+    @classmethod
+    def _region_in_registry(cls, v: str) -> str:
+        """
+        Check the region exists in get_ebus_registry() (same rule as the other config kinds).
+
+        INPUT: v -- region name string. OUTPUT: the same string; ValueError (wrapped by pydantic
+        into ValidationError) if the region is unknown.
+        """
+        registry = get_ebus_registry()
+        if v not in registry:
+            raise ValueError(
+                f"region '{v}' not in get_ebus_registry(); "
+                f"valid: {sorted(registry.keys())}"
+            )
+        return v
+
+    @field_validator("variables")
+    @classmethod
+    def _variables_known(cls, v: List[str]) -> List[str]:
+        """
+        Allow only the three core Argo measurement variables; anything else would produce an
+        ERDDAP request the downstream physics code does not expect.
+
+        INPUT: v -- list of base variable names. OUTPUT: the same list; ValueError if empty or
+        containing an unknown name.
+        """
+        allowed = {"pres", "temp", "psal"}
+        bad = [x for x in v if x not in allowed]
+        if bad or not v:
+            raise ValueError(f"variables must be a non-empty subset of {sorted(allowed)}; got {v}")
+        return v
+
+    @model_validator(mode="after")
+    def _dates_ordered(self) -> "ProfilePullConfig":
+        """
+        Require date_start <= date_end (a one-day pull is legitimate; a reversed range is not).
+
+        INPUT: the instance with both dates. OUTPUT: self; ValueError if the dates are reversed.
+        """
+        if self.date_start > self.date_end:
+            raise ValueError(
+                f"date_start ({self.date_start}) must not be after date_end ({self.date_end})"
+            )
+        return self
+
+
+def load_config(
+    path: Union[str, Path],
+) -> Union[IngestionConfig, AnalysisConfig, ProfilePullConfig]:
+    """
+    Parse a YAML config file and return the matching validated Pydantic model.
+
+    Dispatches on the top-level config_kind field ('ingestion', 'analysis' or 'profile_pull').
+    INPUT: path -- filesystem path to a .yaml config file.
+    OUTPUT: IngestionConfig, AnalysisConfig or ProfilePullConfig with all fields validated.
+    RAISES: ValueError if the file is not a YAML mapping, or config_kind is missing/unknown;
+        pydantic.ValidationError if any field fails schema validation.
+    """
     path = Path(path)
     with path.open("r") as f:
         data = yaml.safe_load(f)
@@ -652,7 +741,9 @@ def load_config(path: Union[str, Path]) -> Union[IngestionConfig, AnalysisConfig
         return IngestionConfig(**data)
     if kind == "analysis":
         return AnalysisConfig(**data)
+    if kind == "profile_pull":
+        return ProfilePullConfig(**data)
     raise ValueError(
         f"{path}: missing or unknown config_kind (got {kind!r}); "
-        f"expected 'ingestion' or 'analysis'"
+        f"expected 'ingestion', 'analysis' or 'profile_pull'"
     )

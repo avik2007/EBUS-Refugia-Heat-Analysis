@@ -325,9 +325,9 @@ def test_script05_plot_dir_matches_get_project_paths():
     assert plot_dir_via_script05_formula == _os.path.normpath(get_project_paths()["plots"])
 
 
-import textwrap
+import textwrap  # noqa: E402
 
-from ebus_core.config_schema import load_config
+from ebus_core.config_schema import load_config  # noqa: E402
 
 
 def test_load_config_dispatches_by_kind(tmp_path):
@@ -358,7 +358,7 @@ def test_load_config_rejects_missing_kind(tmp_path):
     assert "config_kind" in str(excinfo.value)
 
 
-from ebus_core.manifest import canonical_config_dict, config_hash
+from ebus_core.manifest import canonical_config_dict, config_hash  # noqa: E402
 
 
 def test_canonical_config_dict_excludes_description():
@@ -414,7 +414,7 @@ def test_config_hash_is_64_char_hex():
     int(h, 16)  # raises ValueError if not valid hex
 
 
-from ebus_core.manifest import capture_code, capture_env, capture_host
+from ebus_core.manifest import capture_code, capture_env, capture_host  # noqa: E402
 
 
 def test_capture_code_returns_required_fields():
@@ -425,16 +425,111 @@ def test_capture_code_returns_required_fields():
     assert isinstance(code["git_sha"], str) and len(code["git_sha"]) >= 7
 
 
-def test_capture_env_includes_key_packages_and_python():
-    # capture_env must include python_version and key_packages dict with the
-    # canonical set of package names (all present in ebus-cloud-env).
-    env = capture_env(conda_env_name="ebus-cloud-env", conda_list_dest=None)
-    assert "python_version" in env
-    assert "key_packages" in env
-    assert isinstance(env["key_packages"], dict)
+import hashlib  # noqa: E402
+import importlib.metadata  # noqa: E402
+import sys  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+
+def test_capture_env_includes_key_packages_and_python(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """capture_env reads the running interpreter (uv env), not conda.
+
+    Fails if capture_env still shells out to conda, drops a KEY_PACKAGES name,
+    or reports versions from somewhere other than the running interpreter.
+    """
+    monkeypatch.delenv("EBUS_LOCK_PATH", raising=False)
+    lock = tmp_path / "uv.lock"
+    lock.write_text("lock-a")
+    env = capture_env(repo_lock_path=lock, packages_dest=None)
+    assert env["env_manager"] == "uv"
+    assert env["python_version"] == ".".join(map(str, sys.version_info[:3]))
     expected = {"scikit-learn", "xarray", "numpy", "pandas",
                 "gsw", "coiled", "dask", "matplotlib", "cartopy", "scipy"}
     assert set(env["key_packages"].keys()) == expected
+    # Version must be the one installed in this interpreter.
+    assert env["key_packages"]["numpy"] == importlib.metadata.version("numpy")
+
+
+def test_capture_env_hashes_repo_lock_outside_docker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Outside Docker (no EBUS_LOCK_PATH, no EBUS_IMAGE) the repo lock is the env lock.
+
+    Fails if the lock hash is not the SHA-256 of the repo's uv.lock bytes, or if
+    the image label is anything but None outside the container.
+    """
+    monkeypatch.delenv("EBUS_LOCK_PATH", raising=False)
+    monkeypatch.delenv("EBUS_IMAGE", raising=False)
+    lock = tmp_path / "uv.lock"
+    lock.write_text("lock-a")
+    env = capture_env(repo_lock_path=lock, packages_dest=None)
+    assert env["uv_lock_sha256"] == hashlib.sha256(b"lock-a").hexdigest()
+    assert env["repo_lock_matches"] is True
+    assert env["image"] is None
+
+
+def test_capture_env_prefers_image_lock_and_flags_mismatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture,
+) -> None:
+    """Inside Docker the baked-in lock (EBUS_LOCK_PATH) is the one that built the env.
+
+    Fails if the repo lock is recorded instead of the image's lock, or if a repo
+    lock that differs from the image's lock goes unflagged.
+    """
+    image_lock = tmp_path / "image_uv.lock"
+    image_lock.write_text("lock-at-build")
+    repo_lock = tmp_path / "uv.lock"
+    repo_lock.write_text("lock-edited-later")
+    monkeypatch.setenv("EBUS_LOCK_PATH", str(image_lock))
+    env = capture_env(repo_lock_path=repo_lock, packages_dest=None)
+    assert env["uv_lock_sha256"] == hashlib.sha256(b"lock-at-build").hexdigest()
+    assert env["repo_lock_matches"] is False
+    assert "uv.lock" in capsys.readouterr().err
+
+
+def test_capture_env_image_lock_matching_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An image lock with the same bytes as the repo lock counts as a match."""
+    image_lock = tmp_path / "image_uv.lock"
+    image_lock.write_text("same")
+    repo_lock = tmp_path / "uv.lock"
+    repo_lock.write_text("same")
+    monkeypatch.setenv("EBUS_LOCK_PATH", str(image_lock))
+    env = capture_env(repo_lock_path=repo_lock, packages_dest=None)
+    assert env["repo_lock_matches"] is True
+
+
+def test_capture_env_reads_image_label(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """EBUS_IMAGE (set only in the Docker image) is recorded as the image label."""
+    monkeypatch.delenv("EBUS_LOCK_PATH", raising=False)
+    monkeypatch.setenv("EBUS_IMAGE", "ebus-refugia:test")
+    lock = tmp_path / "uv.lock"
+    lock.write_text("lock-a")
+    env = capture_env(repo_lock_path=lock, packages_dest=None)
+    assert env["image"] == "ebus-refugia:test"
+
+
+def test_capture_env_writes_full_package_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """packages_dest receives one name==version line per installed distribution.
+
+    Fails if the file is not written, not referenced from the env block, or
+    lacks the running numpy version (it replaces the old conda_list.txt).
+    """
+    monkeypatch.delenv("EBUS_LOCK_PATH", raising=False)
+    lock = tmp_path / "uv.lock"
+    lock.write_text("lock-a")
+    dest = tmp_path / "logs" / "env_packages.txt"
+    env = capture_env(repo_lock_path=lock, packages_dest=dest)
+    assert env["packages_full"] == str(dest)
+    lines = dest.read_text().splitlines()
+    assert f"numpy=={importlib.metadata.version('numpy')}" in lines
 
 
 def test_capture_host_returns_hostname_and_platform():
@@ -444,7 +539,7 @@ def test_capture_host_returns_hostname_and_platform():
     assert "platform" in host and host["platform"]
 
 
-from ebus_core.manifest import (
+from ebus_core.manifest import (  # noqa: E402
     write_manifest, read_manifest, check_collision, ManifestCollisionError,
 )
 
@@ -452,7 +547,7 @@ from ebus_core.manifest import (
 def _make_manifest_dict(hash_value="aaaaaaaa"):
     # Helper: builds a minimal but valid manifest dict for IO + collision tests.
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "kind": "analysis",
         "run_id": "test_run",
         "config_hash": hash_value,
@@ -461,8 +556,11 @@ def _make_manifest_dict(hash_value="aaaaaaaa"):
         "config": {"region": "californiav2"},
         "code": {"git_sha": "abcd1234", "git_dirty": False,
                  "git_branch": "main", "repo_root": "/repo"},
-        "env": {"conda_env_name": "ebus-cloud-env",
-                "python_version": "3.11.7",
+        "env": {"env_manager": "uv",
+                "python_version": "3.12.3",
+                "uv_lock_sha256": "0" * 64,
+                "repo_lock_matches": True,
+                "image": None,
                 "key_packages": {}},
         "inputs": {"source": "s3", "s3_path": "s3://b/k"},
         "outputs": {"aelogs_dir": "/tmp/x", "audit_csv": "/tmp/x/a.csv",
@@ -505,9 +603,9 @@ def test_check_collision_different_hash_raises(tmp_path):
     assert "aaaa" in msg and "bbbb" in msg
 
 
-import json as _json
+import json as _json  # noqa: E402
 
-from ebus_core.manifest import append_registry
+from ebus_core.manifest import append_registry  # noqa: E402
 
 
 def test_append_registry_appends_one_line(tmp_path):
@@ -529,7 +627,7 @@ def test_append_registry_appends_one_line(tmp_path):
     assert parsed["depth_range"] == [0, 100]
 
 
-from ebus_core.runner import derive_run_id
+from ebus_core.runner import derive_run_id  # noqa: E402
 
 
 def test_derive_run_id_matches_existing_canonical_pattern():
@@ -555,9 +653,8 @@ def test_derive_run_id_for_ingestion():
     )
 
 
-import datetime as _dt_mod  # avoid shadowing dt alias already in scope
 
-from ebus_core.runner import build_manifest
+from ebus_core.runner import build_manifest  # noqa: E402
 
 
 def test_build_manifest_has_all_required_top_keys():
@@ -571,7 +668,7 @@ def test_build_manifest_has_all_required_top_keys():
         },
         inputs_extra={"parquet_etag": "etag1", "parquet_size_bytes": 12345},
         duration_sec=3.21,
-        conda_list_dest=None,
+        packages_dest=None,
     )
     required = {
         "schema_version", "kind", "run_id", "config_hash", "created_at",
@@ -582,6 +679,24 @@ def test_build_manifest_has_all_required_top_keys():
     assert m["duration_sec"] == 3.21
     assert m["inputs"]["s3_path"].startswith("s3://")
     assert m["inputs"]["parquet_etag"] == "etag1"
+
+
+def test_build_manifest_schema_2_records_uv_env() -> None:
+    """Manifest schema 2 = the env block comes from uv (repo uv.lock), not conda.
+
+    Fails if build_manifest still writes schema_version 1, or its env block is not
+    the uv block with the hash of the repo's own uv.lock (tests run from the repo root,
+    outside Docker, so EBUS_LOCK_PATH is unset).
+    """
+    cfg = AnalysisConfig(**_valid_analysis_kwargs())
+    m = build_manifest(
+        cfg, outputs={"aelogs_dir": "/tmp/x"}, inputs_extra={},
+        duration_sec=1.0, packages_dest=None,
+    )
+    assert m["schema_version"] == 2
+    assert m["env"]["env_manager"] == "uv"
+    repo_lock = Path(m["code"]["repo_root"]) / "uv.lock"
+    assert m["env"]["uv_lock_sha256"] == hashlib.sha256(repo_lock.read_bytes()).hexdigest()
 
 
 def test_manifest_includes_erddap_lineage_and_teos10():
@@ -596,7 +711,7 @@ def test_manifest_includes_erddap_lineage_and_teos10():
             "data_access_timestamp": "2026-04-30T00:00:00Z",
         },
         duration_sec=1.0,
-        conda_list_dest=None,
+        packages_dest=None,
     )
     assert m["inputs"]["erddap_dataset_id"] == "ArgoFloats"
     assert m["inputs"]["erddap_server_url"].startswith("https://")
@@ -617,23 +732,29 @@ def test_build_manifest_ingestion_config():
         outputs={"aelogs_dir": "/tmp/x"},
         inputs_extra={"erddap_dataset_id": "ArgoFloats"},
         duration_sec=2.0,
-        conda_list_dest=None,
+        packages_dest=None,
     )
     assert m["kind"] == "ingestion"
     assert m["inputs"]["source"] == "erddap"
     assert m["inputs"]["erddap_dataset_id"] == "ArgoFloats"
 
 
-import importlib
-from unittest import mock
 
-from ebus_core.runner import run_analysis
+from ebus_core.runner import run_analysis  # noqa: E402
+from pathlib import Path  # noqa: E402
 
 
-def test_run_analysis_dispatches_to_existing_function(tmp_path, monkeypatch):
-    """run_analysis must call _call_run_diagnostic_inspection with config-derived kwargs."""
+def test_run_analysis_dispatches_to_existing_function(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    run_analysis must call _call_run_diagnostic_inspection with config-derived kwargs.
+
+    INPUTS: tmp_path -- pytest temp dir; it receives the aelogs/aeplots outputs and the registry,
+        so AEResults/ is never touched. monkeypatch -- replaces the real dispatch with a fake
+        that records its kwargs and writes a dummy audit CSV.
+    OUTPUT: None. Asserts that region, depth_range, kernel_type and window_size_days reach the
+        dispatch, and that run_analysis writes manifest.json and the registry line.
+    """
     # Override outputs to tmp_path so we don't pollute AEResults/
-    import copy
     kwargs = _valid_analysis_kwargs()
     kwargs["outputs"] = {
         "aelogs_dir": str(tmp_path / "aelogs"),
@@ -782,7 +903,7 @@ def test_run_analysis_registry_status_incomplete_when_audit_missing(tmp_path, mo
     assert line["status"] == "incomplete"
 
 
-from ebus_core.runner import run_ingestion
+from ebus_core.runner import run_ingestion  # noqa: E402
 
 
 def test_run_ingestion_dispatches(tmp_path, monkeypatch):
@@ -1068,7 +1189,7 @@ def test_pipeline_entrypoints_share_first_five_param_contract():
     assert params_02[:5] == expected_first_five
 
 
-import subprocess as _subprocess
+import subprocess as _subprocess  # noqa: E402
 
 
 def test_cli_validate_prints_run_id(tmp_path):
@@ -1203,11 +1324,7 @@ def test_cli_show_prints_manifest_json(tmp_path):
 # Phase 4: legacy_backfill schema + backfill script round-trip
 # ---------------------------------------------------------------------------
 
-import csv
-import os
 
-from ebus_core.config_schema import load_config
-from ebus_core.runner import derive_run_id
 
 
 def test_legacy_backfill_marker_permits_null_provenance():
@@ -1371,11 +1488,10 @@ def test_backfill_metadata_assumed_fields_present(tmp_path):
     assert "region" not in cfg.backfill_metadata.assumed_fields
 
 
-import numpy as np
-import sys
-from pathlib import Path
+import numpy as np  # noqa: E402
+from pathlib import Path  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ebus_core.argoebus_gp_physics import GibbsKernel
+from ebus_core.argoebus_gp_physics import GibbsKernel  # noqa: E402
 
 
 def test_gibbs_kernel_sigmoid_endpoints():
@@ -1755,3 +1871,426 @@ def test_analyze_rolling_correlations_records_lml():
     )
     assert 'lml' in results_df.columns
     assert np.isfinite(results_df['lml']).all()
+
+
+# ---------------------------------------------------------------------------
+# profile_pull config kind (2026-10-07 plan .claude/plans/okay-i-agee-with-merry-wall.md):
+# profile-level Argo T/S/P pull from Ifremer ERDDAP, local cache, no S3/Coiled.
+# ---------------------------------------------------------------------------
+
+from pathlib import Path  # noqa: E402
+from typing import Any  # noqa: E402
+
+from ebus_core.config_schema import ProfilePullConfig  # noqa: E402
+
+
+def _valid_profile_pull_kwargs() -> dict:
+    """Minimal valid kwargs for ProfilePullConfig: californiav3, calendar 2015."""
+    return dict(
+        schema_version=1,
+        config_kind="profile_pull",
+        region="californiav3",
+        date_start=dt.date(2015, 1, 1),
+        date_end=dt.date(2015, 12, 31),
+    )
+
+
+def test_profile_pull_config_valid_minimal() -> None:
+    """Minimal profile_pull config validates and carries the documented defaults."""
+    cfg = ProfilePullConfig(**_valid_profile_pull_kwargs())
+    assert cfg.region == "californiav3"
+    assert cfg.variables == ["pres", "temp", "psal"]  # default
+    assert cfg.use_adjusted is True  # default
+    assert cfg.qc.argo_qc_flags_accepted == [1, 2]  # default lenient
+    assert cfg.chunk == "month"
+
+
+def test_profile_pull_config_unknown_key_rejected() -> None:
+    """extra='forbid': a grid-step field from another config kind is rejected."""
+    with pytest.raises(ValidationError):
+        ProfilePullConfig(**_valid_profile_pull_kwargs(), lat_step=0.5)
+
+
+def test_profile_pull_config_unknown_region_rejected() -> None:
+    """A region missing from get_ebus_registry() is rejected and named in the error."""
+    kw = _valid_profile_pull_kwargs()
+    kw["region"] = "atlantis"
+    with pytest.raises(ValidationError) as excinfo:
+        ProfilePullConfig(**kw)
+    assert "atlantis" in str(excinfo.value)
+
+
+def test_profile_pull_config_bad_dates_rejected() -> None:
+    """date_start after date_end is rejected."""
+    kw = _valid_profile_pull_kwargs()
+    kw["date_start"], kw["date_end"] = dt.date(2015, 12, 31), dt.date(2015, 1, 1)
+    with pytest.raises(ValidationError):
+        ProfilePullConfig(**kw)
+
+
+def test_profile_pull_config_bad_variable_rejected() -> None:
+    """A variable outside pres/temp/psal is rejected and named in the error."""
+    kw = _valid_profile_pull_kwargs()
+    kw["variables"] = ["pres", "oxygen"]
+    with pytest.raises(ValidationError) as excinfo:
+        ProfilePullConfig(**kw)
+    assert "oxygen" in str(excinfo.value)
+
+
+def test_load_config_dispatches_profile_pull(tmp_path: Path) -> None:
+    """load_config returns a ProfilePullConfig for config_kind: profile_pull."""
+    p = tmp_path / "pull.yaml"
+    p.write_text(textwrap.dedent("""\
+        schema_version: 1
+        config_kind: profile_pull
+        region: californiav3
+        date_start: "2015-01-01"
+        date_end:   "2015-12-31"
+    """))
+    cfg = load_config(p)
+    assert isinstance(cfg, ProfilePullConfig)
+
+
+def test_load_config_unknown_kind_error_names_all_three_kinds(tmp_path: Path) -> None:
+    """The unknown-kind error lists analysis, ingestion and profile_pull."""
+    p = tmp_path / "bad.yaml"
+    p.write_text("schema_version: 1\nconfig_kind: banana\nregion: californiav3\n")
+    with pytest.raises(ValueError) as excinfo:
+        load_config(p)
+    msg = str(excinfo.value)
+    assert "analysis" in msg and "ingestion" in msg and "profile_pull" in msg
+
+
+def test_profile_pull_hash_ignores_description_but_not_fields() -> None:
+    """Config hash ignores description but changes with a real field."""
+    a = ProfilePullConfig(**_valid_profile_pull_kwargs(), description="one")
+    b = ProfilePullConfig(**_valid_profile_pull_kwargs(), description="two")
+    c = ProfilePullConfig(**{**_valid_profile_pull_kwargs(), "use_adjusted": False})
+    assert config_hash(a) == config_hash(b)
+    assert config_hash(a) != config_hash(c)
+
+
+def test_derive_run_id_for_profile_pull() -> None:
+    """run_id is {region}_{start}_{end}_profiles (no grid steps or depth layer)."""
+    cfg = ProfilePullConfig(**_valid_profile_pull_kwargs())
+    assert derive_run_id(cfg) == "californiav3_20150101_20151231_profiles"
+
+
+def test_build_manifest_profile_pull_config() -> None:
+    """build_manifest labels a profile pull 'profile_pull' with source 'erddap'."""
+    """build_manifest must label a profile pull 'profile_pull', not 'analysis'."""
+    cfg = ProfilePullConfig(**_valid_profile_pull_kwargs())
+    m = build_manifest(
+        cfg,
+        outputs={"aelogs_dir": "/tmp/x"},
+        inputs_extra={"erddap_dataset_id": "ArgoFloats"},
+        duration_sec=2.0,
+        packages_dest=None,
+    )
+    assert m["kind"] == "profile_pull"
+    assert m["inputs"]["source"] == "erddap"
+    assert m["inputs"]["erddap_dataset_id"] == "ArgoFloats"
+
+
+from ebus_core.profile_pull import (  # noqa: E402
+    build_erddap_url,
+    fetch_month,
+    month_ranges,
+    pull_profiles,
+    request_columns,
+)
+
+
+def test_request_columns_adjusted_matches_old_pull_script() -> None:
+    """use_adjusted=True requests exactly the 16 columns of the 2015 exploration pull."""
+    """use_adjusted=True must request exactly the 16 columns the 2015 exploration pull used."""
+    assert request_columns(["pres", "temp", "psal"], use_adjusted=True) == [
+        "platform_number", "cycle_number", "direction", "data_mode", "time", "latitude", "longitude",
+        "pres", "pres_adjusted", "pres_adjusted_qc",
+        "temp", "temp_adjusted", "temp_adjusted_qc",
+        "psal", "psal_adjusted", "psal_adjusted_qc",
+    ]
+
+
+def test_request_columns_raw_only_has_no_adjusted_columns() -> None:
+    """use_adjusted=False requests raw columns only and respects the variable subset."""
+    cols = request_columns(["pres", "temp"], use_adjusted=False)
+    assert "pres" in cols and "temp" in cols and "psal" not in cols
+    assert not any("adjusted" in c for c in cols)
+
+
+def test_profile_pull_erddap_url_host_and_encoding() -> None:
+    """URL uses erddap.ifremer.fr and pre-encoded %3E/%3C, never bare > or <."""
+    """Same hard rules as the ingestion URL: erddap.ifremer.fr host, %3E/%3C pre-encoded, no bare > or <."""
+    url = build_erddap_url(
+        ["platform_number", "pres_adjusted"], (30.0, 48.0), (-135.0, -115.0),
+        "2015-01-01T00:00:00Z", "2015-01-31T23:59:59Z",
+    )
+    assert url.startswith("https://erddap.ifremer.fr/erddap/tabledap/ArgoFloats.csv?platform_number,pres_adjusted")
+    assert ">" not in url and "<" not in url and "&gt;" not in url and "&lt;" not in url
+    assert "latitude%3E=30.0" in url and "latitude%3C=48.0" in url
+    assert "longitude%3E=-135.0" in url and "longitude%3C=-115.0" in url
+    assert "time%3E=2015-01-01T00:00:00Z" in url and "time%3C=2015-01-31T23:59:59Z" in url
+
+
+def test_month_ranges_full_year_nonleap() -> None:
+    """A full non-leap year gives 12 windows ending one second before each next month."""
+    r = month_ranges(dt.date(2015, 1, 1), dt.date(2015, 12, 31))
+    assert len(r) == 12
+    assert r[0] == ("2015-01-01T00:00:00Z", "2015-01-31T23:59:59Z")
+    assert r[1] == ("2015-02-01T00:00:00Z", "2015-02-28T23:59:59Z")
+    assert r[-1] == ("2015-12-01T00:00:00Z", "2015-12-31T23:59:59Z")
+
+
+def test_month_ranges_leap_february() -> None:
+    """February of a leap year ends on the 29th."""
+    r = month_ranges(dt.date(2016, 2, 1), dt.date(2016, 2, 29))
+    assert r == [("2016-02-01T00:00:00Z", "2016-02-29T23:59:59Z")]
+
+
+def test_month_ranges_partial_months_are_clipped_to_requested_dates() -> None:
+    """First and last windows are clipped to the requested start and end dates."""
+    r = month_ranges(dt.date(2015, 1, 15), dt.date(2015, 3, 10))
+    assert r[0][0] == "2015-01-15T00:00:00Z"
+    assert r[-1][1] == "2015-03-10T23:59:59Z"
+    assert len(r) == 3
+
+
+_FAKE_ERDDAP_CSV = (
+    "platform_number,cycle_number,direction,data_mode,time,latitude,longitude,pres_adjusted,pres_adjusted_qc\n"
+    ",,,,UTC,degrees_north,degrees_east,decibar,\n"
+    "4900001,1,A,D,2015-01-05T00:00:00Z,35.0,-125.0,5.0,1\n"
+    "4900001,1,A,D,2015-01-05T00:00:00Z,35.0,-125.0,10.0,1\n"
+    "4900002,3,A,A,2015-01-06T00:00:00Z,36.0,-126.0,5.0,2\n"
+)
+
+
+class _FakeResponse:
+    """Stand-in for requests.Response with only what profile_pull uses."""
+
+    def __init__(self, text: str) -> None:
+        """Store the CSV text as bytes, like requests.Response.content."""
+        self.content = text.encode()
+
+    def raise_for_status(self) -> None:
+        """Pretend the HTTP status was 200."""
+        return None
+
+
+def test_fetch_month_caches_and_skips_second_request(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A second fetch of the same month is served from the cache with no network call."""
+    calls = []
+
+    def fake_get(url: str, timeout: int) -> _FakeResponse:
+        """Fake requests.get: record the URL and return the canned ERDDAP CSV."""
+        calls.append(url)
+        return _FakeResponse(_FAKE_ERDDAP_CSV)
+
+    monkeypatch.setattr("ebus_core.profile_pull.requests.get", fake_get)
+    p1 = fetch_month("http://x", "2015-01-01T00:00:00Z", tmp_path)
+    p2 = fetch_month("http://x", "2015-01-01T00:00:00Z", tmp_path)
+    assert p1 == p2 == tmp_path / "2015-01.csv"
+    assert p1.read_text() == _FAKE_ERDDAP_CSV
+    assert len(calls) == 1  # second call served from cache
+
+
+def test_fetch_month_retries_then_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Three failed requests raise RuntimeError and leave no partial cache file."""
+    calls = []
+
+    def failing_get(url: str, timeout: int) -> _FakeResponse:
+        """Fake requests.get that always fails like a network outage."""
+        calls.append(url)
+        raise OSError("network down")
+
+    monkeypatch.setattr("ebus_core.profile_pull.requests.get", failing_get)
+    monkeypatch.setattr("ebus_core.profile_pull.time.sleep", lambda s: None)
+    with pytest.raises(RuntimeError):
+        fetch_month("http://x", "2015-01-01T00:00:00Z", tmp_path)
+    assert len(calls) == 3
+    assert not (tmp_path / "2015-01.csv").exists()  # no partial file left behind
+
+
+def test_pull_profiles_writes_parquet_and_counts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """pull_profiles writes profiles.parquet, keeps ids/flags as text and returns correct counts."""
+    monkeypatch.setattr(
+        "ebus_core.profile_pull.requests.get", lambda url, timeout: _FakeResponse(_FAKE_ERDDAP_CSV)
+    )
+    import pandas as pd
+
+    out = pull_profiles(
+        lat=(30.0, 48.0), lon=(-135.0, -115.0),
+        date_start=dt.date(2015, 1, 1), date_end=dt.date(2015, 1, 31),
+        columns=["platform_number", "cycle_number", "direction", "data_mode", "time",
+                 "latitude", "longitude", "pres_adjusted", "pres_adjusted_qc"],
+        out_dir=tmp_path,
+    )
+    assert out["n_rows"] == 3
+    assert out["n_profiles"] == 2  # (platform, cycle, direction, time) groups
+    assert out["n_floats"] == 2
+    assert out["profiles_by_data_mode"] == {"D": 1, "A": 1}
+    df = pd.read_parquet(out["parquet_path"])
+    assert len(df) == 3
+    assert df["platform_number"].dtype == object  # ids stay text, not coerced to int
+    assert df["pres_adjusted_qc"].dtype == object  # QC flags stay text
+
+
+from ebus_core.runner import run_profile_pull  # noqa: E402
+
+
+def test_run_profile_pull_dispatches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """run_profile_pull threads region bounds, dates, columns and out_dir to the seam and records manifest + registry."""
+    cfg = ProfilePullConfig(**_valid_profile_pull_kwargs())
+    captured = {}
+
+    def fake_pull(**kwargs: Any) -> dict:
+        """Fake pull seam: capture the dispatch kwargs and return plausible counts."""
+        captured.update(kwargs)
+        return {"parquet_path": str(tmp_path / "profiles.parquet"), "n_rows": 10,
+                "n_profiles": 2, "n_floats": 1, "profiles_by_data_mode": {"D": 2}}
+
+    monkeypatch.setattr("ebus_core.runner._call_profile_pull", fake_pull)
+    monkeypatch.setattr("ebus_core.runner.PROFILE_PULL_AELOGS_DIR", tmp_path / "aelogs")
+    monkeypatch.setattr("ebus_core.runner.PROFILE_PULL_DATA_DIR", tmp_path / "aedata")
+
+    result = run_profile_pull(cfg, registry_path=tmp_path / "registry.jsonl")
+
+    assert captured["lat"] == (30.0, 48.0) or captured["lat"] == [30.0, 48.0]
+    assert captured["date_start"] == dt.date(2015, 1, 1)
+    assert "pres_adjusted_qc" in captured["columns"]
+    assert captured["out_dir"] == tmp_path / "aedata" / result["run_id"]
+    assert (tmp_path / "aelogs" / result["run_id"] / "manifest.json").exists()
+    line = _json.loads((tmp_path / "registry.jsonl").read_text().strip())
+    assert line["kind"] == "profile_pull"
+    assert line["run_id"] == "californiav3_20150101_20151231_profiles"
+    assert result["verdict"] == "fresh"
+
+
+def test_run_profile_pull_collision_and_rerun(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Identical config reruns; a changed config under the same run_id raises ManifestCollisionError."""
+    monkeypatch.setattr(
+        "ebus_core.runner._call_profile_pull",
+        lambda **kw: {"parquet_path": "x", "n_rows": 1, "n_profiles": 1, "n_floats": 1,
+                      "profiles_by_data_mode": {}},
+    )
+    monkeypatch.setattr("ebus_core.runner.PROFILE_PULL_AELOGS_DIR", tmp_path / "aelogs")
+    monkeypatch.setattr("ebus_core.runner.PROFILE_PULL_DATA_DIR", tmp_path / "aedata")
+    reg = tmp_path / "registry.jsonl"
+
+    cfg = ProfilePullConfig(**_valid_profile_pull_kwargs())
+    assert run_profile_pull(cfg, registry_path=reg)["verdict"] == "fresh"
+    assert run_profile_pull(cfg, registry_path=reg)["verdict"] == "rerun"  # identical hash
+
+    changed = ProfilePullConfig(**{**_valid_profile_pull_kwargs(), "use_adjusted": False})
+    with pytest.raises(ManifestCollisionError):  # same run_id, different hash
+        run_profile_pull(changed, registry_path=reg)
+
+
+def test_cli_validate_profile_pull_prints_run_id(tmp_path: Path) -> None:
+    """`aebus validate` on a profile_pull config exits 0 and prints kind and run_id."""
+    cfg_path = tmp_path / "pull.yaml"
+    cfg_path.write_text(textwrap.dedent("""\
+        schema_version: 1
+        config_kind: profile_pull
+        region: californiav3
+        date_start: "2015-01-01"
+        date_end:   "2015-12-31"
+    """))
+    proc = _subprocess.run(
+        ["python", "ArgoEBUSCloud/aebus_cli.py", "validate", str(cfg_path)],
+        capture_output=True, text=True, check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "californiav3_20150101_20151231_profiles" in proc.stdout
+    assert "profile_pull" in proc.stdout
+
+
+def test_cli_list_accepts_profile_pull_kind(tmp_path: Path) -> None:
+    """`aebus list --kind profile_pull` is an accepted choice and exits 0 on an empty registry."""
+    proc = _subprocess.run(
+        ["python", "ArgoEBUSCloud/aebus_cli.py", "list", "--kind", "profile_pull",
+         "--registry", str(tmp_path / "none.jsonl")],
+        capture_output=True, text=True, check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+
+
+# --- Snapshot step in scripts 03-06 (pre-merge fixes 2026-12-25, [4e81fa6]) ---
+
+
+def _run_script05_offline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kernel_type: str, snapshot_calls: list[float]
+) -> Path:
+    """
+    Run script 05's run_diagnostic_inspection with no S3 read, no GP fit and no real plotting.
+
+    WHY: the tests below check only the ORDER of saving and drawing, so the slow and networked parts
+    are replaced by stubs. The snapshot stub always raises, which imitates a map that cannot be drawn.
+
+    INPUTS: monkeypatch, tmp_path -- pytest fixtures; outputs are redirected under tmp_path.
+        kernel_type -- kernel name handed to the script ("rbf", "matern0.5").
+        snapshot_calls -- list that receives the window centre (days since 1999-01-01) of every
+        attempted snapshot, so a test can see whether drawing was tried.
+    OUTPUT: directory that holds the run folders with the audit CSVs. A RuntimeError from the
+        snapshot stub is swallowed here; any other error reaches the test.
+    """
+    import pandas as pd
+
+    mod = _load_script("05_ae_update_tomatern0.5.py", f"script_05_order_{kernel_type.replace('.', '')}")
+    # The script builds its output paths from its own __file__, so moving that moves every output.
+    fake_cloud_dir = tmp_path / "ArgoEBUSCloud"
+    fake_cloud_dir.mkdir()
+    monkeypatch.setattr(mod, "__file__", str(fake_cloud_dir / "script05.py"))
+    monkeypatch.setattr(mod, "ensure_ae_dirs", lambda: None)
+    monkeypatch.setattr(mod.pd, "read_parquet", lambda uri: pd.DataFrame({"ohc_per_m": [1.0]}))
+    # One window with the columns the printed summary reads.
+    results = pd.DataFrame({"window_center": [5900.0], "rmsre": [0.03], "std_z": [1.0]})
+    monkeypatch.setattr(mod, "analyze_rolling_correlations", lambda **kw: (results, {}))
+    monkeypatch.setattr(mod, "plot_physics_history", lambda *a, **kw: None)
+
+    def failing_snapshot(**kw: object) -> None:
+        """Record the attempt, then fail like a map that cannot be drawn."""
+        snapshot_calls.append(kw["target_date"])
+        raise RuntimeError("snapshot failed")
+
+    monkeypatch.setattr(mod, "plot_kriging_snapshot", failing_snapshot)
+    try:
+        mod.run_diagnostic_inspection(region="californiav3", kernel_type=kernel_type)
+    except RuntimeError as err:
+        assert "snapshot failed" in str(err)
+    return tmp_path / "AEResults" / "aelogs"
+
+
+def test_script05_rbf_saves_audit_and_skips_snapshots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An rbf run (allowed by the config schema) must save its audit and never try to draw a map."""
+    calls: list[float] = []
+    logs = _run_script05_offline(monkeypatch, tmp_path, "rbf", calls)
+    assert calls == []
+    assert len(list(logs.glob("*/audit_*.csv"))) == 1
+
+
+def test_script05_saves_audit_before_first_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failing snapshot must not cost the finished fit: audit CSV and CV pickle are already on disk."""
+    calls: list[float] = []
+    logs = _run_script05_offline(monkeypatch, tmp_path, "matern0.5", calls)
+    assert calls == [5900.0]  # the snapshot was attempted, and failed
+    assert len(list(logs.glob("*/audit_*.csv"))) == 1
+    assert len(list(logs.glob("*/cv_details_*.pkl"))) == 1
+
+
+@pytest.mark.parametrize("filename", ["03_ae_inspect_data.py", "04_ae_testmatern_and_3dwindow.py"])
+def test_2d_rbf_scripts_do_not_use_snapshot_function(filename: str) -> None:
+    """Scripts 03 and 04 hold 2D RBF results, which plot_kriging_snapshot cannot draw; parsed, not grepped."""
+    import ast
+
+    tree = ast.parse((Path(__file__).resolve().parent / filename).read_text())
+    names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) for a in n.names}
+    assert "plot_kriging_snapshot" not in names | imported
+
+
+def test_script06_is_retired_with_pointer_to_script05() -> None:
+    """Script 06 only drew the old stand-in map; it must stop at once and name its replacement."""
+    with pytest.raises(SystemExit) as excinfo:
+        _load_script("06_ae_plot_august2015.py", "script_06_retired")
+    assert "05_ae_update_tomatern0.5.py" in str(excinfo.value)

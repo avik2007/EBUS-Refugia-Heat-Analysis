@@ -1,3 +1,22 @@
+"""
+Gaussian Process Regression engine for the ArgoEBUS pipeline: kernels, cross-validation, rolling
+window analysis, kriging maps and diagnostic plots.
+
+WHY THIS FILE EXISTS: generalized, importable version of the root ArgoGPR.py, used by the cloud
+pipeline on binned OHC (target = StandardScaler-ed ohc_per_m on lat_bin/lon_bin[/time_bin]).
+Contents: GibbsKernel (non-stationary, coast-distance length scale), generalized_cross_validation,
+validate_moving_window, produce_kriging_map, analyze_rolling_correlations (2D/3D, RBF / Matern /
+Gibbs), plot_kriging_snapshot, plot_physics_history, plot_float_coverage, and at the end the
+2026-09-20 local-window pilot section (select_box_window ... analyze_local_window_gp).
+
+STATUS (2026-10-12): LIVE core library. Imported by scripts 03, 03b, 04, 04b, 05 (both),
+06, d0_lml_sweep.py and run_local_window_pilot.py, and reached by the MLOps runner through
+05_ae_update_tomatern0.5.py. Tested by test_mlops_foundation.py and test_local_window_gp.py.
+
+CAVEATS: the rolling-window CV is a random in-window split, so RMSRE / Std-Z are optimistic
+interpolation scores (user ruling 2026-09-20: LOFO + k-fold are mandatory for the Rossby kernel).
+The pilot section carries its own PRELIMINARY caveats in its header comment.
+"""
 # this is the script that generalizes gaussian process regression code from ArgoGPR in ArgoEBUSAnalysis folder
 
 # I will be reusing the following code:
@@ -15,17 +34,13 @@ import xarray as xr
 import matplotlib.pyplot as plt
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
-import scipy.stats as stats
 from sklearn.model_selection import KFold, LeaveOneGroupOut
 from sklearn.preprocessing import StandardScaler
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel, Matern
 from sklearn.metrics.pairwise import haversine_distances
-from sklearn.model_selection import KFold, LeaveOneGroupOut
-from sklearn.preprocessing import StandardScaler
-from sklearn.gaussian_process import GaussianProcessRegressor
-from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel, Matern
 from sklearn.model_selection import train_test_split
+from sklearn.exceptions import ConvergenceWarning
 import warnings
 
 # =============================================================================
@@ -401,7 +416,7 @@ def generalized_cross_validation(
     tune_iterations: int = 5,
     length_scale_val: float | list[float] = 1.0,
     noise_val: float = 0.1,
-) -> dict[str, Any]:
+) -> dict[str, Any] | np.ndarray:
     """
     Global GP Validation (Smart Hybrid).
     Splits the data into Train/Test sets and fits ONE Gaussian Process to the entire training set.
@@ -464,6 +479,10 @@ def generalized_cross_validation(
        MANUAL knob in PHYSICAL UNITS (Variance in Target Units^2).
        Used only if auto_tune=False.
     ---------------------------------------------------------------------------
+
+    RETURNS: dict with z_scores (hold-out Z-scores), rmse (target units), best_length_scale
+    (physical units per feature) and best_noise (target units^2). Returns an empty np.ndarray
+    when no hold-out predictions were made.
     """
     print(f"\n🚀 STARTING GLOBAL VALIDATION: {method}")
 
@@ -557,7 +576,7 @@ def generalized_cross_validation(
         
         print(f"      ✅ LEARNED HYPERPARAMETERS (Avg of {tune_iterations} runs):")
         print(f"         Noise (Uncertainty): ±{phys_noise_sigma:.3f} (physical units)")
-        print(f"         Correlation Lengths:")
+        print("         Correlation Lengths:")
         
         for i, col in enumerate(feature_cols):
             val = phys_ls[i]
@@ -573,7 +592,7 @@ def generalized_cross_validation(
                 print(f"           - {col}: {val:.3f} (unknown units)")
     else:
         # [CHANGED]: Updated print statement to show the User's Physical Inputs, not the Scaled Internals
-        print(f"   🔧 Manual Mode: Using Fixed Physical Parameters:")
+        print("   🔧 Manual Mode: Using Fixed Physical Parameters:")
         print(f"      - Length Scales: {length_scale_val}")
         print(f"      - Noise Variance: {noise_val}")
 
@@ -583,8 +602,10 @@ def generalized_cross_validation(
     #("LOOO" is not the technically accurate name for the method, but I mix it up sometimes with KFolding.)
     elif (method == 'KFold' or method=='LOOO'): 
         n_splits = int(100 / k_fold_data_percent)
-        if n_splits < 2: n_splits = 2
-        if n_splits >= len(df): n_splits = len(df)
+        if n_splits < 2:
+            n_splits = 2
+        if n_splits >= len(df):
+            n_splits = len(df)
         cv = KFold(n_splits=n_splits, shuffle=True, random_state=42)
         print(f"   ⚡ Strategy: {n_splits}-Fold CV (Testing {k_fold_data_percent}% per fold)")
     else:
@@ -633,7 +654,8 @@ def generalized_cross_validation(
     y_true = np.array(y_true)
     y_sigmas = np.array(y_sigmas)
     
-    if len(y_preds) == 0: return np.array([])
+    if len(y_preds) == 0:
+        return np.array([])
 
     z_scores = (y_true - y_preds) / y_sigmas
     y_true_c = scaler_y.inverse_transform(y_true.reshape(-1,1)).flatten()
@@ -782,7 +804,6 @@ def validate_moving_window(
     y_scaled = scaler_y.fit_transform(y.reshape(-1, 1)).flatten()
     
     phys_scale_X = scaler_X.scale_
-    phys_scale_y = scaler_y.scale_[0]
     X_rad = np.radians(X[:, :2]) 
     radius_rad = radius_km / 6371.0
 
@@ -844,7 +865,8 @@ def validate_moving_window(
     
     # Loop over Folds/Floats
     for i, (train_idx, test_idx) in enumerate(cv.split(X_scaled, y_scaled, groups=groups)):
-        if max_samples and samples_processed >= max_samples: break
+        if max_samples and samples_processed >= max_samples:
+            break
         
         # Subsample test set
         points_needed = max_samples - samples_processed if max_samples else len(test_idx)
@@ -880,7 +902,8 @@ def validate_moving_window(
                     neighbor_mask = dists < radius_rad
                     valid_train_indices = train_idx[neighbor_mask]
                     
-                    if len(valid_train_indices) < min_neighbors: continue
+                    if len(valid_train_indices) < min_neighbors:
+                        continue
                     
                     # Local Bounds logic
                     avg_scale_km = np.mean(phys_scale_X) * 111.0
@@ -972,7 +995,8 @@ def validate_moving_window(
     y_true = np.array(y_true)
     y_sigmas = np.array(y_sigmas)
     
-    if len(y_preds) == 0: return np.array([])
+    if len(y_preds) == 0:
+        return np.array([])
 
     z_scores = (y_true - y_preds) / y_sigmas
     y_true_c = scaler_y.inverse_transform(y_true.reshape(-1,1)).flatten()
@@ -1169,7 +1193,8 @@ def produce_kriging_map(
                 
                 # If this pixel is in a "Void" (no nearby floats), leave it as NaN.
                 # This explicitly identifies the "Observationally Opaque" regions.
-                if np.sum(mask) < min_neighbors: continue
+                if np.sum(mask) < min_neighbors:
+                    continue
                 
                 # --- THE KRIGING STEP ---
                 # 1. Prepare Target Point (Lat, Lon, Time) scaled to global norms
@@ -1415,7 +1440,7 @@ def analyze_rolling_correlations(
     #from sklearn.gaussian_process import GaussianProcessRegressor
     #from sklearn.gaussian_process.kernels import RBF, WhiteKernel, ConstantKernel
 
-    print(f"🕵️ STARTING ROLLING ANALYSIS")
+    print("🕵️ STARTING ROLLING ANALYSIS")
     print(f"   Window: {window_size_days}d | Step: {step_size_days}d | Validation: {k_fold_data_percent}%")
     print(f"   Targets: RMSRE < {target_rmsre} | Std Z in {target_z_bounds}")
     
@@ -1782,204 +1807,141 @@ def plot_kriging_snapshot(
     df_raw: pd.DataFrame,
     results_df: pd.DataFrame,
     target_date: float,
-    # --- CONFIG ---
-    feature_cols: list[str] = ['lat_bin', 'lon_bin'],  # Must match what you ran analysis with
-    target_col: str = 'ohc_per_m',
-    time_col: str = 'time_bin',  # The column name in df_raw
-    window_size_days: float = 90,
+    *,
+    kernel_type: str,
+    window_size_days: float,
+    gibbs_params: dict[str, Any] | None = None,
     grid_res: float = 0.5,
     cmap: str = 'magma_r',
-    # --- LABEL CONFIG ---
-    # units_label: SI unit string shown on colorbars.
-    # If None, auto-detected: ohc_per_m -> J/m², temperature -> °C.
-    # time_epoch: the reference date (datetime.date) that window_center
-    # is measured from. Used to convert numeric center to a readable
-    # "Month YYYY" string for the plot title.
-    units_label: str | None = None,
-    time_epoch: dt.date | None = None,
-) -> None:
+) -> plt.Figure | None:
+    """Draw the REAL fitted kernel's OHC map and 1-sigma map for the window nearest a date.
+
+    PIPELINE: takes the results table of `analyze_rolling_correlations` (the audit CSV rows).
+    Called once per window by `run_diagnostic_inspection` in 05_ae_update_tomatern0.5.py (and so by
+    07_ae_deeper_layers.py and the config runner), which saves each figure as a snapshot PNG.
+
+    WHY (rewritten 2026-11-14, task [a90c2e7]): the old version predicted every kernel with a fixed
+    RBF proxy, on a 90 d data slice while fits used 45 d, and dropped the time dimension, so no
+    snapshot ever showed the fitted Matern or Gibbs kernel. This version rebuilds the fitted GP
+    exactly (no refit) with the shared, replay-proven functions in ebus_core/fitted_kernel_maps.py.
+
+    METHOD: pick the results row whose window_center is nearest target_date; take the bins in that
+    row's fit window [window_start, window_start + window_size_days); rebuild the kernel at its
+    audited values; condition on those bins; predict at window centre on a grid over the full layer
+    extent. Color limits come from ocean cells only, so hidden land cells cannot stretch them.
+
+    INPUTS:
+        df_raw: binned parquet for one layer; lat_bin, lon_bin (deg), time_bin (days since
+            1999-01-01), ohc_per_m (J/m^3), and dist_to_coast_km (km) for Gibbs.
+        results_df: results of analyze_rolling_correlations run in 3D mode; window_start and
+            window_center (days since 1999-01-01), noise_val, plus the kernel's fitted values.
+        target_date: day (days since 1999-01-01); the window centred nearest it is drawn.
+        kernel_type: 'matern0.5' or 'gibbs', the kernel the results were fitted with.
+        window_size_days: the fit window width (days). Must equal the value given to
+            analyze_rolling_correlations; there is deliberately no default.
+        gibbs_params: GibbsKernel settings from the config; l_min_km and l_max_km (km) are read,
+            since they are fixed config values that the results table does not store. Gibbs only.
+        grid_res: map cell size (deg of lat/lon; map coordinates, not a length scale).
+        cmap: matplotlib colormap for the mean map.
+
+    OUTPUT: two-panel figure (mean, 1-sigma, both J/m^3) for the caller to save and close, or None
+    when the window has fewer than 10 bins. The title states the fitted length scales in km.
+    Raises ValueError for any other kernel, for results without a fitted time scale (old 2D runs),
+    and for Gibbs without gibbs_params.
+
+    CAVEATS: hyperparameters were fit on the 90% training split while the map conditions on all
+    window bins. Sigma includes the fitted WhiteKernel noise. Std-Z and noise were tuned on the
+    held-out bins (see analyze_rolling_correlations), so the noise behind sigma is not independent.
     """
-    PIPELINE: TAKES OUTPUT FROM ArgoGPR.analyze_rolling_correlations()
-
-    Diagnostic Tool: Reconstructs a GP model for a specific date using TUNED parameters
-    and plots a spatial map with error bars.
-
-    Unlike 'produce_kriging_map' (which uses a moving neighborhood for mass production),
-    this function performs 'Windowed Global Kriging'. It fits a single GP to ALL data
-    in the time window. This is ideal for inspecting the physics and quality of your
-    tuned parameters, but does not scale to thousands of points.
-
-    Parameters:
-    -----------
-    df_raw : pd.DataFrame
-        The full source dataset (must contain lat, lon, time, target).
-    results_df : pd.DataFrame
-        The output of 'analyze_rolling_correlations'. Used to look up the
-        optimal Length Scales and Noise for the specific date.
-    target_date : float
-        The specific time (in days) you want to visualize. The function finds
-        the closest analysis window in results_df.
-    grid_res : float
-        Resolution of the output map in degrees (e.g., 0.5 deg).
-    """
+    # Lazy import: fitted_kernel_maps imports GibbsKernel from this module, so importing it at the
+    # top of this file would be circular.
+    from ebus_core.fitted_kernel_maps import make_map_grid, predict_maps, window_slice
 
     # ---------------------------------------------------------
-    # 1. PARAMETER LOOKUP (The Bridge)
+    # 1. CHECK THE RESULTS CAN BE REBUILT
     # ---------------------------------------------------------
-    # The results_df does not have 'time_days'. It has 'window_center'.
-    # We find the row in results_df closest to the user's requested target_date.
-    
-    if 'window_center' not in results_df.columns:
-        raise ValueError("results_df must contain 'window_center'. Did you run analyze_rolling_correlations?")
-
-    # Calculate time distance to every analyzed window
-    time_diffs = (results_df['window_center'] - target_date).abs()
-    closest_idx = time_diffs.idxmin()
-    best_params = results_df.loc[closest_idx]
-    
-    center_val = best_params['window_center']
-    print(f"🎨 PLOTTING SNAPSHOT")
-    print(f"   Target Date: {target_date}")
-    print(f"   Using Tuned Window: {center_val:.1f} (Diff: {time_diffs.min():.1f} days)")
-    
-    # ---------------------------------------------------------
-    # 2. SLICE RAW DATA (The "Time Capsule")
-    # ---------------------------------------------------------
-    # We slice df_raw using the 'time_col' (e.g. 'time_days') 
-    # based on the window size centered at the parameter time.
-    
-    t_min = center_val - (window_size_days/2)
-    t_max = center_val + (window_size_days/2)
-    
-    mask = (df_raw[time_col] >= t_min) & (df_raw[time_col] < t_max)
-    df_window = df_raw[mask].copy()
-    
-    print(f"   Sliced {len(df_window)} points from {time_col} [{t_min:.0f} to {t_max:.0f}]")
-    
-    if len(df_window) < 10:
-        print("   ❌ Not enough data in this window to plot.")
-        return
+    if kernel_type not in ('matern0.5', 'gibbs'):
+        raise ValueError(
+            f"plot_kriging_snapshot rebuilds only 'matern0.5' or 'gibbs', got {kernel_type!r}."
+        )
+    is_gibbs = kernel_type == 'gibbs'
+    # Columns the rebuild reads. A missing time scale means an old 2D run.
+    fitted_cols = (['d_transition_km', 'k_steepness', 'anisotropy_ratio', 'time_ls_days'] if is_gibbs
+                   else ['scale_lat_bin', 'scale_lon_bin', 'scale_time_bin'])
+    missing = [c for c in ['window_start', 'window_center', 'noise_val'] + fitted_cols
+               if c not in results_df.columns]
+    if missing:
+        raise ValueError(
+            f"results_df lacks {missing}. Only 3D results (with a fitted time scale) can be "
+            "rebuilt; 2D results are not supported."
+        )
+    if is_gibbs and (gibbs_params is None or not {'l_min_km', 'l_max_km'} <= set(gibbs_params)):
+        raise ValueError("kernel_type='gibbs' needs gibbs_params with l_min_km and l_max_km (km).")
 
     # ---------------------------------------------------------
-    # 3. PREPARE GP & SCALING
+    # 2. PICK THE WINDOW AND SLICE ITS FIT BINS
     # ---------------------------------------------------------
-    # We must replicate the exact scaling used during analysis
-    X = df_window[feature_cols].values
-    y = df_window[target_col].values
-    
-    scaler_X = StandardScaler()
-    scaler_y = StandardScaler()
-    X_scaled = scaler_X.fit_transform(X)
-    y_scaled = scaler_y.fit_transform(y.reshape(-1, 1)).flatten()
-    
+    row = results_df.loc[(results_df['window_center'] - target_date).abs().idxmin()]
+    # Same half-open interval the fit used, so the map conditions on exactly the fitted bins.
+    df_slice = window_slice(df_raw, row['window_start'], window_size_days)
+    print(f"Snapshot ({kernel_type}): window_center {row['window_center']:.1f}, {len(df_slice)} bins")
+    if len(df_slice) < 10:
+        print("   Not enough data in this window to plot.")
+        return None
+
     # ---------------------------------------------------------
-    # 4. RECONSTRUCT KERNEL (Physical -> Math Units)
+    # 3. PREDICT WITH THE REAL FITTED KERNEL
     # ---------------------------------------------------------
-    # The GP needs "Scaled Lengths". The results_df has "Physical Lengths".
-    # Logic: results_df has columns named f"scale_{col}" (e.g., scale_lat)
-    
-    learned_scales = []
-    for i, col in enumerate(feature_cols):
-        scale_col_name = f'scale_{col}'
-        if scale_col_name not in best_params:
-            raiseKeyError(f"results_df is missing '{scale_col_name}'. Check your feature_cols.")
-            
-        phys_val = best_params[scale_col_name]
-        data_std = scaler_X.scale_[i]
-        
-        # Convert back to optimizer units
-        scaled_val = phys_val / data_std
-        learned_scales.append(scaled_val)
-        print(f"   Dim '{col}': Phys={phys_val:.2f} -> Scaled={scaled_val:.2f}")
+    grid = make_map_grid(df_raw, grid_res)
+    mean, sigma = predict_maps(df_slice, row, kernel_type, gibbs_params or {}, grid, window_size_days)
+    # Land cells are predicted but hidden; keep them out of the color limits.
+    mean_limits = (float(mean[grid.is_ocean].min()), float(mean[grid.is_ocean].max()))
+    sigma_max = float(sigma[grid.is_ocean].max())
 
-    noise_val = best_params['noise_val']
-
-    # Build Fixed Kernel (We do NOT re-fit/optimize parameters, we just use them)
-    k = ConstantKernel(1.0, "fixed") * \
-        RBF(length_scale=learned_scales, length_scale_bounds="fixed") + \
-        WhiteKernel(noise_level=noise_val, noise_level_bounds="fixed")
-    
-    gp = GaussianProcessRegressor(kernel=k, optimizer=None)
-    gp.fit(X_scaled, y_scaled)
-    
     # ---------------------------------------------------------
-    # 5. GENERATE PREDICTION GRID
+    # 4. TITLE: FITTED LENGTH SCALES IN KM, REAL WINDOW DATES
     # ---------------------------------------------------------
-    lat_min, lat_max = df_raw[feature_cols[0]].min(), df_raw[feature_cols[0]].max()
-    lon_min, lon_max = df_raw[feature_cols[1]].min(), df_raw[feature_cols[1]].max()
-    
-    lat_grid = np.arange(lat_min, lat_max, grid_res)
-    lon_grid = np.arange(lon_min, lon_max, grid_res)
-    LON, LAT = np.meshgrid(lon_grid, lat_grid)
-    
-    # Flatten for prediction
-    X_grid = np.column_stack([LAT.ravel(), LON.ravel()])
-    X_grid_scaled = scaler_X.transform(X_grid)
-    
-    print("   🔮 Kriging (Predicting on Grid)...")
-    y_pred_scaled, y_std_scaled = gp.predict(X_grid_scaled, return_std=True)
-    
-    # Inverse Transform
-    y_pred = scaler_y.inverse_transform(y_pred_scaled.reshape(-1,1)).reshape(LAT.shape)
-    y_std = (y_std_scaled * scaler_y.scale_[0]).reshape(LAT.shape)
-    
+    km_per_deg = 111.32  # km per degree of latitude
+    mean_lat = float(df_slice['lat_bin'].mean())
+    if is_gibbs:
+        # Gibbs lengths run from l_min (near coast) to l_max (offshore); only the switch is fitted.
+        scales = (f"Gibbs: l {gibbs_params['l_min_km']:.0f}-{gibbs_params['l_max_km']:.0f} km, "
+                  f"d_0 {row['d_transition_km']:.0f} km, lat/lon ratio {row['anisotropy_ratio']:.2f}, "
+                  f"time {row['time_ls_days']:.0f} d")
+    else:
+        # The Matern fit works in degrees; a degree of longitude shrinks with cos(latitude), so
+        # convert at the window's mean latitude.
+        lat_km = row['scale_lat_bin'] * km_per_deg
+        lon_km = row['scale_lon_bin'] * km_per_deg * np.cos(np.radians(mean_lat))
+        scales = (f"Matern 0.5: lat {lat_km:.0f} km, lon {lon_km:.0f} km (at {mean_lat:.1f}N), "
+                  f"time {row['scale_time_bin']:.0f} d")
+    start = dt.date(1999, 1, 1) + dt.timedelta(days=float(row['window_start']))
+    end = start + dt.timedelta(days=float(window_size_days))  # exclusive
+    title = f"{scales}\nFit window {start.isoformat()} to {end.isoformat()}, map at window centre"
+
     # ---------------------------------------------------------
-    # 6. PLOT WITH CARTOPY
+    # 5. PLOT: MEAN AND 1-SIGMA
     # ---------------------------------------------------------
-
-    # --- LABEL SETUP ---
-    # Auto-detect SI units from target column name if not explicitly provided.
-    # ohc_per_m is stored in Joules per square meter (J/m²); temperature in °C.
-    if units_label is None:
-        units_label = "J/m²" if "ohc" in target_col else "°C"
-
-    # Convert the numeric window center (days since epoch) to a human-readable
-    # "Month YYYY" string for the title. Falls back to the raw number if no
-    # epoch is provided, which matches legacy behavior.
-    if time_epoch is None:
-        # Default epoch used throughout this pipeline: 1999-01-01
-        from datetime import date as _date
-        time_epoch = _date(1999, 1, 1)
-
-    from datetime import date as _date, timedelta as _timedelta
-    # center_val is days since time_epoch — convert to a calendar date
-    center_date = time_epoch + _timedelta(days=float(center_val))
-    # Format as "August 2015" for a clean, unambiguous title
-    window_label = center_date.strftime("%B %Y")
-
-    fig = plt.figure(figsize=(15, 6))
-
-    # --- PLOT A: MEAN ---
-    ax1 = fig.add_subplot(1, 2, 1, projection=ccrs.PlateCarree())
-    ax1.set_extent([lon_min, lon_max, lat_min, lat_max], crs=ccrs.PlateCarree())
-    ax1.add_feature(cfeature.LAND, zorder=100, edgecolor='k', facecolor='lightgray')
-    ax1.add_feature(cfeature.COASTLINE, zorder=101)
-    ax1.gridlines(draw_labels=True, linestyle='--')
-
-    mesh1 = ax1.pcolormesh(LON, LAT, y_pred, transform=ccrs.PlateCarree(), cmap=cmap, shading='auto')
-    # Colorbar label shows the physical quantity with SI units.
-    # "OHC per m" is the column name rendered in readable form; J/m² is the SI unit.
-    plt.colorbar(mesh1, ax=ax1, label=f"OHC per m ({units_label})")
-    ax1.scatter(df_window[feature_cols[1]], df_window[feature_cols[0]], c='green', s=15, marker='x', alpha=0.5, label='Argo Profiles')
-    # Short title avoids overlapping the colorbar label; window_label gives the
-    # actual calendar month rather than an opaque numeric offset.
-    ax1.set_title(f"Predicted Map: {window_label}")
-
-    # --- PLOT B: UNCERTAINTY ---
-    ax2 = fig.add_subplot(1, 2, 2, projection=ccrs.PlateCarree())
-    ax2.set_extent([lon_min, lon_max, lat_min, lat_max], crs=ccrs.PlateCarree())
-    ax2.add_feature(cfeature.LAND, zorder=100, edgecolor='k', facecolor='lightgray')
-    ax2.add_feature(cfeature.COASTLINE, zorder=101)
-    ax2.gridlines(draw_labels=True, linestyle='--')
-
-    mesh2 = ax2.pcolormesh(LON, LAT, y_std, transform=ccrs.PlateCarree(), cmap='Reds', shading='auto', vmin=0)
-    # Uncertainty is the GP posterior std dev in the same physical units as the
-    # predicted field (inverse-transformed from scaled space), so the unit label matches.
-    plt.colorbar(mesh2, ax=ax2, label=f"1$\sigma$ Uncertainty ({units_label})")
-    ax2.scatter(df_window[feature_cols[1]], df_window[feature_cols[0]], c='green', s=15, marker='o', alpha=0.3)
-    ax2.set_title(f"Uncertainty: {window_label}")
-
-    #plt.show()
+    plate = ccrs.PlateCarree()
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6.5), subplot_kw={'projection': plate})
+    extent = [grid.lon.min(), grid.lon.max(), grid.lat.min(), grid.lat.max()]
+    for ax in (ax1, ax2):
+        ax.set_extent(extent, crs=plate)
+        ax.add_feature(cfeature.LAND, zorder=100, edgecolor='k', facecolor='lightgray')
+        ax.add_feature(cfeature.COASTLINE, zorder=101)
+        ax.gridlines(draw_labels=True, linestyle='--')
+    mesh1 = ax1.pcolormesh(grid.lon, grid.lat, mean, transform=plate, cmap=cmap, shading='auto',
+                           vmin=mean_limits[0], vmax=mean_limits[1])
+    # ohc_per_m is energy per unit volume (J/m^3), argoebus_thermodynamics.py:287.
+    plt.colorbar(mesh1, ax=ax1, label="OHC per m (J/m³)")
+    ax1.scatter(df_slice['lon_bin'], df_slice['lat_bin'], c='green', s=15, marker='x', alpha=0.5)
+    ax1.set_title("Prediction")
+    mesh2 = ax2.pcolormesh(grid.lon, grid.lat, sigma, transform=plate, cmap='Reds', shading='auto',
+                           vmin=0.0, vmax=sigma_max)
+    plt.colorbar(mesh2, ax=ax2, label=r"1$\sigma$ uncertainty (J/m³)")
+    ax2.scatter(df_slice['lon_bin'], df_slice['lat_bin'], c='green', s=15, marker='o', alpha=0.3)
+    ax2.set_title(r"1$\sigma$ uncertainty")
+    fig.suptitle(title)
     return fig
 
 
@@ -2232,3 +2194,406 @@ def plot_float_coverage(
         print(f"  Saved: {path}")
 
     plt.show()
+
+# =============================================================================
+# SPATIAL MOVING-WINDOW (LOCALLY STATIONARY) GP  -- pilot, plan step S3
+# =============================================================================
+# Follows Kuusela & Stein 2018 (Proc R Soc A 474:20180400): instead of one global
+# non-stationary kernel (GibbsKernel), fit an ordinary STATIONARY GP by maximum
+# likelihood inside a small lat/lon box and time window, and let the parameters differ
+# from box to box. Each year of data inside the box is one independent realisation of
+# the same GP, so the box log-likelihood is the SUM of the per-year log-likelihoods
+# with ONE shared parameter set (their eq 3.3). Noise is Gaussian (WhiteKernel); the
+# Student-t nugget of the paper is deliberately not used (unstable Laplace fit).
+# Three helpers are defined here: select_box_window, fit_shared_local_gp, local_box_cv.
+#
+# STATUS / HOW MUCH THIS HAS BEEN USED (verified 2026-09-20 by grep of callers + output files):
+#   * PILOT ONLY, and SUPERSEDED as the main direction on 2026-09-20 (project moved to a Rossby-radius
+#     kernel, see .claude/plans/rossby-radius-kernel-plan.md). Kept because it is tested, works, and its
+#     fitted boxes are a cheap reference for checking whether a Rossby-radius field explains local scales.
+#   * The ONLY caller of everything in this block is run_local_window_pilot.py (repo root) plus
+#     ArgoEBUSCloud/test_local_window_gp.py. It is NOT wired into the YAML config schema, aebus_cli.py,
+#     runner.py, or any Gibbs/Matern comparison. Nothing downstream consumes its output.
+#   * Real runs so far: 2 (Source layer d150_400, years 2010-2020 pooled): half-width 1.5 deg / 90 d window
+#     -> 551 fitted boxes, half-width 2.0 deg / 45 d -> 614 boxes, ~5 min each, output in
+#     AEResults/aelogs/californiav3_localgp_d150_400_h1.5_w90/ and ..._h2_w45/.
+#   * Findings are PRELIMINARY and no conclusion was drawn: 30-41% of boxes hit the time-range bound,
+#     only 12-17% of coastal candidate boxes were usable, so a coast-vs-offshore reading is NOT established.
+#     The planned comparison against Gibbs (plan S5) and the physical read (S6) were never done.
+#   * CAVEAT: cross-validation here (local_box_cv) is a RANDOM within-year KFold on binned OHC cells, NOT
+#     leave-one-float-out and NOT on raw temperature, so RMSRE/Std-Z from it are interpolation scores and
+#     likely optimistic (user ruling 2026-09-20: LOFO + k-fold are mandatory for the Rossby kernel).
+# =============================================================================
+
+from collections.abc import Iterable  # noqa: E402
+from scipy.optimize import minimize as _scipy_minimize  # noqa: E402
+from sklearn.gaussian_process.kernels import Kernel  # noqa: E402
+
+
+def select_box_window(
+    df: pd.DataFrame,
+    lat_c: float,
+    lon_c: float,
+    half_deg: float,
+    t_start: float,
+    t_span: float,
+) -> pd.DataFrame:
+    """
+    Pick the binned observations that fall inside one spatial box and one seasonal window.
+
+    WHY: the local GP is fit only on data near the prediction point, so the first step of
+    every local fit is to cut the pooled multi-year table down to (box x window).
+
+    INPUTS (physical meaning):
+        df        -- pooled binned-Argo table with columns lat_bin, lon_bin (degrees) and
+                     t_rel (days since that YEAR's first time bin). Using t_rel instead of
+                     the absolute time_bin makes the SAME seasonal window line up across
+                     years, which is what lets years act as replicates.
+        lat_c, lon_c -- box centre in degrees.
+        half_deg  -- box half-width in degrees (box is 2*half_deg wide in both lat and lon).
+        t_start   -- window start, days after each year's first bin.
+        t_span    -- window length in days; the window is [t_start, t_start + t_span).
+
+    OUTPUT: the subset of df inside the box and window, all years pooled (may be empty).
+
+    USAGE STATUS: pilot only. Called by analyze_local_window_gp (which ran twice on real data) and by 3
+    unit tests. Selects SQUARE lat/lon boxes; this shape is why only 12-17% of coastal boxes were usable.
+    Not used by any Gibbs / Matern / config-driven run.
+    """
+    # Boolean mask for the box: absolute lat/lon offset from the centre within half_deg.
+    in_box = (
+        (np.abs(df["lat_bin"] - lat_c) <= half_deg)
+        & (np.abs(df["lon_bin"] - lon_c) <= half_deg)
+    )
+    # Half-open time interval so adjacent windows do not double-count a bin.
+    in_window = (df["t_rel"] >= t_start) & (df["t_rel"] < t_start + t_span)
+    return df[in_box & in_window]
+
+
+def _local_kernel_bounds() -> dict[str, tuple[float, float]]:
+    # USAGE STATUS: pilot only (used by _build_local_kernel). In the two real pilot runs 30-41% of boxes
+    # still pinned the time range at its 400 d bound and 16-22% pinned a lat/lon bound, so these bounds
+    # bind often; treat those boxes' ranges as "at least this long", not as estimates.
+    # Log-space parameter bounds shared by the fit. Chosen wide enough not to bind for a
+    # 3-4 degree box but tight enough to keep the optimiser away from degenerate corners:
+    #   variance phi      : 1e-3 .. 1e2   (data are standardised, so ~1 is typical)
+    #   lat/lon range     : 10 .. 3000 km (one bin is ~55 km; the box is ~330-440 km)
+    #   time range        : 2 .. 400 days (bins are 10 d apart; window is 45-90 d)
+    #   noise variance    : 1e-4 .. 10
+    return dict(
+        phi=(1e-3, 1e2), lat_km=(10.0, 3000.0), lon_km=(10.0, 3000.0),
+        t_days=(2.0, 400.0), noise=(1e-4, 1e1),
+    )
+
+
+def _build_local_kernel(phi: float, lat_km: float, lon_km: float, t_days: float, noise: float,
+                        fixed: bool = False) -> Kernel:
+    # USAGE STATUS: pilot only (used by fit_shared_local_gp and local_box_cv). NOT the same kernel as the
+    # Gibbs run: this is a stationary exponential (Matern 0.5), Gibbs is squared-exponential, so ranges
+    # from the two are not numerically comparable.
+    # Stationary anisotropic exponential (Matern nu=0.5) covariance in (lat_km, lon_km, t_days)
+    # -- the same family Kuusela & Stein use (their eq 3.2) -- plus a Gaussian nugget.
+    # k(x, x') = phi * exp(-sqrt((dlat/l_lat)^2 + (dlon/l_lon)^2 + (dt/l_t)^2)) + noise*delta.
+    # fixed=True freezes every hyperparameter (used when only evaluating a likelihood).
+    b = _local_kernel_bounds()
+    return (
+        ConstantKernel(phi, b["phi"] if not fixed else "fixed")
+        * Matern(
+            length_scale=[lat_km, lon_km, t_days],
+            length_scale_bounds=(
+                "fixed" if fixed else
+                [b["lat_km"], b["lon_km"], b["t_days"]]
+            ),
+            nu=0.5,
+        )
+        + WhiteKernel(noise, b["noise"] if not fixed else "fixed")
+    )
+
+
+def fit_shared_local_gp(groups: list[tuple[np.ndarray, np.ndarray]], n_starts: int = 3) -> dict[str, float]:
+    """
+    Maximum-likelihood fit of ONE stationary GP shared by several independent replicates.
+
+    WHY: within a box the years are independent draws of the same field, so the likelihood
+    is the sum over years of log p(y_year | theta). Pooling years multiplies the data per
+    box (needed: one year gives only ~13-50 bins in a 3-4 degree box).
+
+    INPUT groups: list of (X, y), one per year. X has columns [lat_km, lon_km, t_days]
+        (local kilometres relative to the box centre; days relative to the window start).
+        y is the standardised target (zero mean, unit-ish variance) for that year.
+    INPUT n_starts: number of optimiser starting points (the exponential-kernel likelihood
+        can have local optima in the length scales; best of n_starts is kept).
+
+    OUTPUT dict: theta_lat_km, theta_lon_km, theta_t_days (correlation ranges),
+        phi (signal variance), noise (nugget variance), lml (sum of per-year log marginal
+        likelihoods at the optimum).
+
+    USAGE STATUS: pilot only. Ran ~1,165 real fits (551 + 614 boxes, 3 optimizer starts each) inside the
+    two pilot runs, plus 2 unit tests (known-scale recovery on synthetic replicates; likelihood equals the
+    sum of per-year sklearn likelihoods). Never compared head-to-head with GibbsKernel.
+    """
+    # Start from a reference kernel so we can read the bounds and the log-parameter layout
+    # (theta order: log phi, log l_lat, log l_lon, log l_t, log noise).
+    ref = _build_local_kernel(1.0, 100.0, 100.0, 30.0, 0.1)
+    bounds = ref.bounds  # (5, 2) array of log-space bounds
+
+    # One GPR per year, built once with optimizer=None: we only use it to evaluate the log
+    # marginal likelihood (and its analytic gradient) at arbitrary theta.
+    gps = [
+        GaussianProcessRegressor(kernel=ref, optimizer=None, alpha=0.0).fit(X, y)
+        for X, y in groups
+    ]
+
+    def neg_shared_lml(theta_log):
+        # Sum of per-year log-likelihoods (and gradients): the replicate likelihood.
+        # Returned negated because scipy minimises.
+        total, grad = 0.0, np.zeros_like(theta_log)
+        for gp in gps:
+            lml, g = gp.log_marginal_likelihood(theta_log, eval_gradient=True)
+            total += lml
+            grad += g
+        return -total, -grad
+
+    # Starting points (physical ranges): three spreads so at least one start is near the truth.
+    starts = [
+        (1.0, 100.0, 100.0, 30.0, 0.1),
+        (1.0, 300.0, 300.0, 60.0, 0.05),
+        (1.0, 50.0, 50.0, 15.0, 0.2),
+    ][:n_starts]
+
+    best = None
+    for s in starts:
+        x0 = _build_local_kernel(*s).theta
+        res = _scipy_minimize(
+            neg_shared_lml, x0, jac=True, method="L-BFGS-B", bounds=bounds
+        )
+        if best is None or res.fun < best.fun:
+            best = res
+
+    phi, lat_km, lon_km, t_days, noise = np.exp(best.x)
+    return dict(
+        theta_lat_km=float(lat_km), theta_lon_km=float(lon_km), theta_t_days=float(t_days),
+        phi=float(phi), noise=float(noise), lml=float(-best.fun),
+    )
+
+
+def local_box_cv(groups: list[tuple[np.ndarray, np.ndarray]], theta: dict[str, float],
+                 k_fold_percent: float = 10.0, seed: int = 42,
+                 return_truth: bool = False) -> tuple[np.ndarray, ...]:
+    """
+    K-fold cross-validation inside a box, at FIXED (already fitted) parameters.
+
+    WHY: gives per-point standardised residuals for RMSRE / Std-Z and for the heavy-tail
+    (kurtosis, QQ, coverage) diagnostic. Each year is validated separately: replicates are
+    independent, so other years carry no information about a held-out point.
+
+    INPUTS: groups as in fit_shared_local_gp; theta the dict it returned;
+        k_fold_percent -- % of a year's points held out per fold (10 -> 10 folds);
+        seed           -- shuffle seed, so runs are reproducible (repo convention: 42);
+        return_truth   -- also return the held-out true values (needed to form a relative
+                          error, i.e. RMSRE, after converting back to physical units).
+
+    OUTPUT: (residuals, sigmas) arrays over all held-out points, in fold order within each year
+        (plus y_true in the same order when return_truth=True).
+        residual = y_true - y_pred (standardised units); sigma = predictive std of a NEW
+        observation (signal + nugget), so residual/sigma should have std ~1 if calibrated.
+
+    USAGE STATUS: pilot only; ran in the two real pilot runs and 1 unit test. WARNING: this is a random
+    within-year KFold on binned cells, so a float that spans adjacent bins leaks between train and test.
+    It is NOT leave-one-float-out. Do not quote its RMSRE/Std-Z as float-independent skill.
+    """
+    from sklearn.model_selection import KFold
+
+    kern = _build_local_kernel(
+        theta["phi"], theta["theta_lat_km"], theta["theta_lon_km"],
+        theta["theta_t_days"], theta["noise"], fixed=True,
+    )
+    n_splits_req = max(2, int(round(100.0 / k_fold_percent)))
+    residuals, sigmas, truths = [], [], []
+    for X, y in groups:
+        n = len(y)
+        if n < 2:
+            continue  # cannot hold out from a single point
+        cv = KFold(n_splits=min(n_splits_req, n), shuffle=True, random_state=seed)
+        for train_idx, test_idx in cv.split(X):
+            gp = GaussianProcessRegressor(kernel=kern, optimizer=None, alpha=0.0)
+            gp.fit(X[train_idx], y[train_idx])
+            mu, sd = gp.predict(X[test_idx], return_std=True)
+            residuals.extend(y[test_idx] - mu)
+            sigmas.extend(sd)
+            truths.extend(y[test_idx])
+    if return_truth:
+        return np.asarray(residuals), np.asarray(sigmas), np.asarray(truths)
+    return np.asarray(residuals), np.asarray(sigmas)
+
+
+def analyze_local_window_gp(
+    region: str,
+    lat_step: float,
+    lon_step: float,
+    time_step: float,
+    depth_range: tuple[float, float],
+    years: Iterable[int] = range(2010, 2021),
+    half_deg: float = 1.5,
+    window_days: float = 90.0,
+    step_days: float = 30.0,
+    centre_step_deg: float = 2.0,
+    min_bins: int = 50,
+    min_years: int = 3,
+    k_fold_percent: float = 10.0,
+    df: pd.DataFrame | None = None,
+    save_dir: str | None = None,
+    run_suffix: str = "",
+) -> pd.DataFrame:
+    """
+    Spatial moving-window GP: one stationary GP per (lat/lon box x seasonal window), fitted
+    by maximum likelihood with all years pooled as independent replicates.
+
+    WHY: the Gibbs kernel's d_0 (coast-distance midpoint) is not identified per window. This
+    driver asks the same physical question without any kernel shape: do coastal boxes have
+    shorter/longer correlation ranges than offshore boxes? Method follows Kuusela & Stein 2018.
+    Common pipeline signature (region, lat_step, lon_step, time_step, depth_range) so it can
+    be called serially across regions/layers like the other analysis functions.
+
+    INPUTS:
+        region, lat_step, lon_step, time_step, depth_range -- identify the ingested parquets
+            (one per year: s3://.../{region}_{YYYY}0101_{YYYY}1231_res..._d{d0}_{d1}.parquet).
+        years           -- which yearly parquets to pool as replicates.
+        half_deg        -- box half-width in degrees (pilot: 1.5 with 90 d, 2.0 with 45 d).
+        window_days     -- seasonal window length; step_days -- window spacing.
+        centre_step_deg -- spacing of box centres on the lat/lon grid.
+        min_bins, min_years -- a box is skipped (no row) unless it has at least this many
+            bins in total and this many years with >=2 bins (too little data cannot pin ~5
+            parameters).
+        k_fold_percent  -- % held out per fold in the within-box CV.
+        df              -- optional pre-pooled table (columns time_bin, lat_bin, lon_bin,
+            ohc_per_m, dist_to_coast_km, year, t_rel); bypasses S3 (used by tests).
+        save_dir/run_suffix -- if save_dir is given, write audit CSV and per-point CV
+            residual pickle there.
+
+    MEAN HANDLING: NO climatological (RG) mean is used. Per box, ohc_per_m is standardised
+    (mean removed, unit std) over the pooled years in that box.
+
+    OUTPUT: DataFrame, one row per fitted box: centre_lat, centre_lon, t_start, n_bins,
+        n_years, theta_lat_km, theta_lon_km, theta_t_days, phi, noise (standardised units),
+        lml, rmsre (relative error in PHYSICAL ohc_per_m, as in analyze_rolling_correlations),
+        std_z (RAW, i.e. no noise auto-calibration, unlike the Gibbs runs), dist_to_coast_km
+        (mean over the box's bins).
+
+    USAGE STATUS: pilot only, superseded 2026-09-20. Real runs: 2 (via run_local_window_pilot.py, Source
+    layer d150_400, 2010-2020; 551 and 614 boxes). Unit-tested on synthetic tables (2 driver tests). Not in
+    the config schema, CLI or runner. Its results were never compared to Gibbs and no conclusion was drawn.
+    See the STATUS block at the top of this section.
+    """
+    import datetime as _dt
+    import pickle
+
+    # ---- 1. Load and pool the yearly tables (unless a pooled table was passed in). ----
+    if df is None:
+        from ebus_core.backfill import _infer_s3_path
+        frames = []
+        for y in years:
+            path = _infer_s3_path(
+                region, _dt.date(y, 1, 1), _dt.date(y, 12, 31),
+                lat_step, lon_step, time_step, tuple(depth_range),
+            )
+            d = pd.read_parquet(path)
+            d["year"] = y
+            # time_bin is "days since 1999-01-01" floored to time_step. Subtract the bin that
+            # contains Jan 1 of this year so t_rel == 0 is the start of every year and the
+            # same seasonal window lines up across years.
+            jan1 = (pd.Timestamp(y, 1, 1) - pd.Timestamp(1999, 1, 1)).days
+            year_origin = (jan1 // time_step) * time_step
+            d["t_rel"] = d["time_bin"] - year_origin
+            frames.append(d)
+        df = pd.concat(frames, ignore_index=True)
+
+    # ---- 2. Grids of box centres (space) and window starts (season). ----
+    # Box centres sit on a regular lat/lon grid spaced centre_step_deg apart (2 deg => neighbouring boxes of width
+    # 2*half_deg overlap, so each observation is used by several boxes). The grid starts at the first multiple of the
+    # spacing at or below the smallest bin and runs one spacing past the largest, so it covers the whole data extent.
+    # Empty or thin boxes are skipped later (min_bins), so over-covering costs nothing.
+    lat_c_grid = np.arange(
+        np.floor(df["lat_bin"].min() / centre_step_deg) * centre_step_deg,
+        df["lat_bin"].max() + centre_step_deg, centre_step_deg,
+    )
+    lon_c_grid = np.arange(
+        np.floor(df["lon_bin"].min() / centre_step_deg) * centre_step_deg,
+        df["lon_bin"].max() + centre_step_deg, centre_step_deg,
+    )
+    # Window starts, in days after each year's first time bin (t_rel). The last window must still fit inside a
+    # 365-day year, hence the upper limit 365 - window_days; the 1e-9 keeps an exactly-fitting last start included
+    # despite floating-point round-off. Because t_rel is relative to each year, the SAME calendar window is cut from
+    # every year, which is what makes the years independent replicates of one seasonal state.
+    t_starts = np.arange(0.0, 365.0 - window_days + 1e-9, step_days)
+
+    # rows -> one audit row per fitted box; residual_store -> per-point CV residuals keyed by (lat, lon, t_start),
+    # saved so a heavy-tail (kurtosis / QQ) check can be done later without refitting.
+    rows, residual_store = [], {}
+    for t0 in t_starts:
+        for lat_c in lat_c_grid:
+            for lon_c in lon_c_grid:
+                sub = select_box_window(df, lat_c, lon_c, half_deg, t0, window_days)
+                # Too few bins cannot pin ~5 hyperparameters (phi, 3 ranges, noise); skip silently, no row.
+                if len(sub) < min_bins:
+                    continue
+                # ---- 3. Per-box standardisation of the target (no RG mean). ----
+                y_all = sub["ohc_per_m"].to_numpy()
+                # mu, sd: mean and spread of ohc_per_m over ALL pooled years in this box (the per-box mean stands in
+                # for the missing climatological mean; interannual shifts therefore stay in the signal as variance).
+                mu, sd = float(np.mean(y_all)), float(np.std(y_all))
+                if sd == 0:
+                    continue  # constant data cannot be standardised (divide by zero) and carry no covariance information
+                # ---- 4. Build one (X, y) group per year with >=2 bins. ----
+                # Convert each bin's lat/lon (degrees) to kilometres east/north of the box centre so the kernel's
+                # length scales are physical distances (a degree of longitude is shorter than a degree of latitude).
+                lat_km, lon_km = _lonlat_to_local_km(
+                    sub["lat_bin"].to_numpy(), sub["lon_bin"].to_numpy(), lat_c, lon_c
+                )
+                # Design matrix columns: [north offset km, east offset km, days since window start].
+                X_all = np.column_stack([lat_km, lon_km, sub["t_rel"].to_numpy() - t0])
+                yr = sub["year"].to_numpy()
+                groups = []
+                for y_id in np.unique(yr):
+                    m = yr == y_id
+                    # A year needs >= 2 bins to say anything about covariance (and to be split in cross-validation).
+                    if m.sum() >= 2:
+                        groups.append((X_all[m], (y_all[m] - mu) / sd))
+                # Need enough independent replicate years for the shared-parameter likelihood to be meaningful.
+                if len(groups) < min_years:
+                    continue
+                # ---- 5. Shared-theta ML fit and within-box CV. ----
+                theta = fit_shared_local_gp(groups)
+                resid, sigma, truth = local_box_cv(
+                    groups, theta, k_fold_percent=k_fold_percent, seed=42, return_truth=True
+                )
+                # Undo the standardisation (multiply by sd, add back mu) to get residuals and true values in physical
+                # ohc_per_m units, because the repo's RMSRE is defined on relative error in physical units.
+                resid_phys = resid * sd
+                truth_phys = truth * sd + mu
+                # RMSRE = root-mean-square of (residual / true value); +1e-9 only guards a division by an exact zero.
+                # std_z (below) = std of residual/sigma: ~1 means the predictive uncertainty is calibrated, >1 means
+                # over-confident, <1 under-confident. It is RAW here (no noise auto-calibration as in the Gibbs runs).
+                rmsre = float(np.sqrt(np.mean((resid_phys / (truth_phys + 1e-9)) ** 2)))
+                rows.append(dict(
+                    centre_lat=lat_c, centre_lon=lon_c, t_start=t0,
+                    n_bins=int(sum(len(g[1]) for g in groups)), n_years=len(groups),
+                    theta_lat_km=theta["theta_lat_km"], theta_lon_km=theta["theta_lon_km"],
+                    theta_t_days=theta["theta_t_days"], phi=theta["phi"], noise=theta["noise"],
+                    lml=theta["lml"], rmsre=rmsre, std_z=float(np.std(resid / sigma)),
+                    dist_to_coast_km=float(sub["dist_to_coast_km"].mean()),
+                ))
+                residual_store[(float(lat_c), float(lon_c), float(t0))] = dict(
+                    resid_std=resid, sigma_std=sigma, scale=sd, mean=mu,
+                )
+
+    audit = pd.DataFrame(rows)
+
+    # ---- 6. Persist (optional). ----
+    if save_dir is not None:
+        os.makedirs(save_dir, exist_ok=True)
+        tag = f"{region}_localgp_h{half_deg:g}_w{window_days:g}{run_suffix}"
+        audit.to_csv(os.path.join(save_dir, f"audit_{tag}.csv"), index=False)
+        with open(os.path.join(save_dir, f"cv_residuals_{tag}.pkl"), "wb") as f:
+            pickle.dump(residual_store, f)
+    return audit

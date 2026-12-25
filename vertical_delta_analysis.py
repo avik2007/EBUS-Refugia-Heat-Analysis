@@ -30,13 +30,13 @@ This script performs the cross-layer vertical delta audit:
 """
 
 import os
-import sys
 import numpy as np
 import pandas as pd
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from datetime import date, timedelta
+from datetime import date
+from typing import Any
 
 # Epoch used by the ArgoEBUS pipeline (days since 1999-01-01)
 TIME_EPOCH = date(1999, 1, 1)
@@ -173,7 +173,9 @@ def compute_vertical_delta_metrics(layer_data):
     return merged
 
 
-def generate_vertical_delta_plots(layer_data, merged_df, layer_configs, output_dir="AEResults/aeplots/vertical_delta"):
+def generate_vertical_delta_plots(layer_data: dict[str, pd.DataFrame], merged_df: pd.DataFrame,
+                                  layer_configs: dict[str, dict[str, Any]],
+                                  output_dir: str = "AEResults/aeplots/vertical_delta") -> None:
     """
     Generates publication-quality diagnostic figures for the Vertical Delta analysis.
 
@@ -191,7 +193,11 @@ def generate_vertical_delta_plots(layer_data, merged_df, layer_configs, output_d
     layer_configs : dict
         Layer metadata (titles, colors, depths).
     output_dir : str
-        Destination directory for output PNG files.
+        Destination directory for output PNG files (relative to the current directory).
+
+    Returns:
+    --------
+    None. Writes the figures listed above into output_dir and prints each saved path.
     """
     os.makedirs(output_dir, exist_ok=True)
     
@@ -253,7 +259,7 @@ def generate_vertical_delta_plots(layer_data, merged_df, layer_configs, output_d
         ax_a.plot(df['date'], df['anisotropy_ratio'], marker='o', markersize=3.5, 
                   label=cfg['title'], color=cfg['color'], linewidth=1.6)
     ax_a.axhline(1.0, color='black', linestyle='--', linewidth=1.0, alpha=0.7)
-    ax_a.set_ylabel("Anisotropy Ratio ($\ell_{lat} / \ell_{lon}$)", fontsize=10, fontweight='bold')
+    ax_a.set_ylabel(r"Anisotropy Ratio ($\ell_{lat} / \ell_{lon}$)", fontsize=10, fontweight='bold')
     ax_a.set_title("(A) Spatial Anisotropy (Undercurrent vs Baseline)", fontsize=11, fontweight='bold')
     ax_a.grid(True, linestyle=':', alpha=0.5)
     ax_a.legend(loc='upper right', fontsize=9)
@@ -291,9 +297,9 @@ def generate_vertical_delta_plots(layer_data, merged_df, layer_configs, output_d
         cfg = layer_configs[key]
         ax_d.plot(df['date'], df['std_z'], marker='d', markersize=3.5, 
                   label=cfg['title'], color=cfg['color'], linewidth=1.6)
-    ax_d.axhline(1.0, color='black', linestyle='--', linewidth=1.2, label='Ideal $\sigma_z = 1.0$')
+    ax_d.axhline(1.0, color='black', linestyle='--', linewidth=1.2, label=r'Ideal $\sigma_z = 1.0$')
     ax_d.axhspan(0.9, 1.1, color='gray', alpha=0.15, label='Target Bounds [0.9, 1.1]')
-    ax_d.set_ylabel("Std Z-Score ($\sigma_z$)", fontsize=10, fontweight='bold')
+    ax_d.set_ylabel(r"Std Z-Score ($\sigma_z$)", fontsize=10, fontweight='bold')
     ax_d.set_xlabel("Date (2015)", fontsize=10, fontweight='bold')
     ax_d.set_title("(D) Uncertainty Calibration (Gibbs Stabilization)", fontsize=11, fontweight='bold')
     ax_d.grid(True, linestyle=':', alpha=0.5)

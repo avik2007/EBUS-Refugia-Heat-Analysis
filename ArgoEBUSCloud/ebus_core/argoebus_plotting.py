@@ -1,22 +1,26 @@
+"""
+Kriging-snapshot and physics-history plots for rolling-window GPR results (cloud-era copy).
+
+WHY THIS FILE EXISTS: early cloud-era split of the plotting functions out of the GPR module.
+
+STATUS (2026-10-12): UNUSED. No script, test or notebook imports this module. The live versions of
+plot_kriging_snapshot and plot_physics_history are in argoebus_gp_physics.py (imported by scripts
+03-06 and the runner path). The 2026-10-12 lint pass fixed two NameErrors here (raiseKeyError,
+missing scipy.stats import). They could never fire in the pipeline because nothing imports this
+file. Kept, not deleted (deletion needs user approval).
+
+CAVEATS: may drift from the gp_physics copies; prefer those.
+"""
 # cloud plotting file for argo ebus analysis
 import numpy as np
 import pandas as pd
-import xarray as xr
-from sklearn.model_selection import KFold, LeaveOneGroupOut
 from sklearn.preprocessing import StandardScaler
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel
-from sklearn.metrics.pairwise import haversine_distances
-from sklearn.model_selection import KFold, LeaveOneGroupOut
-from sklearn.preprocessing import StandardScaler
-from sklearn.gaussian_process import GaussianProcessRegressor
-from sklearn.gaussian_process.kernels import ConstantKernel, RBF, WhiteKernel
-from sklearn.model_selection import train_test_split
-import warnings
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
 import matplotlib.pyplot as plt
-import matplotlib.dates as mdates
+import scipy.stats as stats
 
 
 def plot_kriging_snapshot(
@@ -71,7 +75,7 @@ def plot_kriging_snapshot(
     best_params = results_df.loc[closest_idx]
     
     center_val = best_params['window_center']
-    print(f"🎨 PLOTTING SNAPSHOT")
+    print("🎨 PLOTTING SNAPSHOT")
     print(f"   Target Date: {target_date}")
     print(f"   Using Tuned Window: {center_val:.1f} (Diff: {time_diffs.min():.1f} days)")
     
@@ -115,7 +119,7 @@ def plot_kriging_snapshot(
     for i, col in enumerate(feature_cols):
         scale_col_name = f'scale_{col}'
         if scale_col_name not in best_params:
-            raiseKeyError(f"results_df is missing '{scale_col_name}'. Check your feature_cols.")
+            raise KeyError(f"results_df is missing '{scale_col_name}'. Check your feature_cols.")
             
         phys_val = best_params[scale_col_name]
         data_std = scaler_X.scale_[i]
@@ -181,9 +185,9 @@ def plot_kriging_snapshot(
     ax2.gridlines(draw_labels=True, linestyle='--')
     
     mesh2 = ax2.pcolormesh(LON, LAT, y_std, transform=ccrs.PlateCarree(), cmap='Reds', shading='auto', vmin=0)
-    plt.colorbar(mesh2, ax=ax2, label=f"Uncertainty (1$\sigma$)")
+    plt.colorbar(mesh2, ax=ax2, label=r"Uncertainty (1$\sigma$)")
     ax2.scatter(df_window[feature_cols[1]], df_window[feature_cols[0]], c='green', s=15, marker='o', alpha=0.3)
-    ax2.set_title(f"Uncertainty Map")
+    ax2.set_title("Uncertainty Map")
     
     plt.show()
 

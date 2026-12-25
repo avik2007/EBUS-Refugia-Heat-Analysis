@@ -20,6 +20,7 @@ Each entry follows this structure:
 - **Mistake**: Attempted to run project scripts with the base conda environment active, which lacks required packages (pandas, sklearn, etc.), causing `ModuleNotFoundError`.
 - **Rule**: Before running ANY project code, use `conda run -n ebus-cloud-env python <script>` or confirm the environment is already activated. Never assume the base environment has the required packages.
 - **Why**: The base conda environment is bare. All scientific dependencies (pandas, scikit-learn, xarray, gsw, etc.) are pinned inside `ebus-cloud-env`.
+- **Superseded 2026-12-08 (Docker + uv migration, todo [01ff63f])**: the env is now `pyproject.toml` + `uv.lock` (Python 3.12). Same lesson, new command: run project code with `uv run python <script>` from the repo root, and official registry runs with `docker compose run --rm ebus python ArgoEBUSCloud/aebus_cli.py ...`. Bare `python3` (system 3.13) still lacks the packages. History above kept as written.
 
 ### 2. AEResults lives at ArgoEBUSAnalysis/AEResults/, not inside ArgoEBUSCloud/
 
@@ -57,6 +58,78 @@ Each entry follows this structure:
 - **Related slip:** in the same session I said `AE_gemini_todo.md` still asserted the d_0 values as proven, without reading that line; the d_0 bullet had already been retracted there on 2026-09-17.
 - **Rule**: before presenting a todo item as pending or recommending it as next, check `git log` and grep the tests/code for evidence it is already done, and read any doc line before characterising what it says. Cite the evidence (test names + line numbers, commit hash). Todo entries older than the last few commits are suspect by default.
 - **Why**: a todo list is a snapshot; git and the test files are the truth. Re-proposing done work wastes the user's attention and erodes trust in the list.
+
+### 8. Copied a claim from a spec into a comparison table without checking the code; batched progress logging
+
+- **Mistake** (2026-09-19): my Kuusela-vs-ours table said we use the "RG mean"; that came from the April spec.
+  The code never loads it (`climatology_source` is only a label; the GPR sees `StandardScaler`-ed `ohc_per_m`). User
+  corrected me. Same session: I was updating todo/recentactions in batches instead of after each step.
+- **Rule**: verify any statement about what our pipeline does against the code (grep) before putting it in a table or
+  plan; specs describe intent, code is truth. Log to `AE_claude_recentactions.md` (and todo) after EACH step, not at the end.
+- **Why**: specs are stale; per-step logs are the only handoff that survives `/clear` or a crash.
+
+### 9. Shipped code with thin docstrings and NO type hints; treated scratch scripts as exempt
+
+- **Mistake** (2026-09-20): wrote `rossby_2015_plots.py` and `pull_2015_adjusted.py` with minimal comments and no type hints, and left the
+  pilot code (`_build_local_kernel`, `fit_shared_local_gp`, `local_box_cv`, `run_local_window_pilot.py`, the pilot tests) without hints or
+  usage/status notes. The comment rule ("verbose comments for any code you write or modify") already existed; I read it as not applying to
+  quick exploration scripts, and no file required type hints at all. User had to complain twice.
+- **Rule**: docs + type hints are mandatory on ALL code I write or modify, scratch scripts and tests included: module docstring (why, STATUS/USAGE,
+  method, caveats), a header docstring on every function (what, why, inputs with units, output), inline comments on non-obvious steps, and type
+  hints on every signature. Before saying any code is done, check every function for a docstring and every signature for hints.
+- **Why**: exploratory code is exactly the code a human reads cold later and cannot tell how much it was used or trusted. The done-check
+  has to be an explicit step, because the existing rule alone did not stop me.
+
+### 10. Checked whether a name was defined with a text search; it matched commented-out code
+
+- **Mistake** (2026-10-12, [e4b07a2]): while planning the nb4 F821 fix, I checked whether `df_argo_january`/`february` were defined with a
+  substring test (`"x =" in source`) on cell source. It matched a commented-out line in cell 3. I told the user the month split was active and
+  offered "Uncomment cell-4 defs"; the user picked it on that false premise. I caught it during execution and the user re-decided (repoint to
+  `df_argo_shallow`). **Related slip**, same session: I wrote "has tests" into the `compare_kernels.py` module docstring before checking (it has
+  none); caught before commit.
+- **Rule**: before claiming a name is defined, used, or live, parse the code: `ast.parse` per file or cell (comments and dead strings drop out),
+  or ruff F821/F841. Grep alone only with comment lines filtered (`grep -v '^\s*#'`), then confirm with `ast`. Verify every fact behind an
+  AskUserQuestion option before offering it. Docstring claims (has tests, callers, run counts) need evidence first: grep the tests dir or the
+  graph's `tests_for` query.
+- **Why**: the user decides from what I report, so a wrong premise means a wrong decision. Text search cannot tell live code from comments.
+
+### 11. Defaulted to clipping negative N^2 to zero, discarding physical information
+
+- **Mistake** (2026-10-26, [98b22bd]): the c1 plan clipped negative N^2 to 0 as a "default unless you change it", for numerical convenience.
+  The user objected: negative N^2 is regional information, likely more common nearshore in the CCS. The clip was not even needed: the
+  generalized eigen solve accepts indefinite N^2 (checked numerically the same day).
+- **Rule**: never clip, drop, or fill an anomalous physical value (negative N^2, inversions, outliers) as a silent default. Keep the raw value
+  in the computation when the math allows, check whether it does before proposing a workaround, and record per-profile diagnostics so the
+  pattern can be mapped. If a clip is truly needed, present it as a tradeoff for the user to decide, with what it throws away.
+- **Why**: anomalies are often the signal (upwelling, fronts, convection, or sensor faults worth finding). A convenience default hides them
+  before anyone looks.
+
+---
+
+### 12. Said a science premise had no source after a narrow grep that skipped the chat archive
+
+- **Mistake** (2026-11-02, [8f38092]): told the user the weakened-SST-anomaly premise had "no source" in project docs. The search was one regex (`SST anomal|jeevanjee|two-box`)
+  over a few dirs. It skipped `AE_LLM_Research/`, which holds the exported Gemini chats where the project's science framing started. The user had to ask. The trail was there:
+  `Gemini-Ocean Refugia Project Continuation.txt:1602`.
+- **Rule**: before saying the project has no source for a science claim, search `AE_LLM_Research/` and `argo_gemini_actions/` with several phrasings (e.g. "less cold", "cooling", "masking"), and
+  state exactly what was searched. Chat text is a trail, not a citation: Gemini's replies are uncited reasoning, so never cite them as evidence.
+- **Why**: a false "no source" sends the user hunting for something already on disk, and hides earlier framing (here, pump vs reservoir) that improves the story.
+
+---
+
+### 13. Asked the user questions using bare task codes
+
+- **Mistake** (2026-11-03, [e2b58f4]): asked the user to approve "[a41d7c6] doc edits" and leaned on hex codes throughout a todo summary, without saying what the work was. The user had to ask what the code meant.
+- **Rule**: in anything the user reads, say what the task is in plain words first. A code may follow in parentheses, never alone. Codes belong in the todo and log files.
+- **Why**: codes are unique identifiers for files, and the user does not memorize them. A question built on one cannot be answered without looking it up.
+
+---
+
+### 14. Questioned whether kernels matter for the trend; mixed degrees and km; named a figure without its file
+
+- **Mistake** (2026-11-14, [a78a109]): asked the user "should we keep spending effort on kernels at all" when no artifact tested the warming trend. Kernels ARE the trend method: kernel -> continuous OHC maps per layer -> layer warming -> compare trends. Same day: Matern anisotropy in degrees beside Gibbs in km, and I referred to "the Source figure" without giving its file path. User furious on all three.
+- **Rule**: (1) never frame kernel work as optional to the trend; tie every kernel result to the OHC maps it feeds. (2) All distances and length scales in km, never degrees, in code, plots, CSVs, messages. (3) Name every artifact by its full path the first time it is mentioned.
+- **Why**: the project mission chains kernel -> map -> trend; questioning a link shows I lost the mission. Mixed units made a Matern-vs-Gibbs comparison invalid. A vague figure name leaves the user unable to check my claim.
 
 ---
 

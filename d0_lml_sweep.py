@@ -12,7 +12,6 @@ Same method as the session-19 time_ls sensitivity sweep, but with d_0 as the swe
 import os
 import sys
 
-import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "ArgoEBUSCloud"))

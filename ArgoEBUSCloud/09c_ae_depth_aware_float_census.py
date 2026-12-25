@@ -23,7 +23,7 @@ OUTPUT (all in AEResults/aeplots/float_census_depth_aware/):
     CSVs:                        float_census_depth_aware_{layer}_1999_2025.csv (4 files)
 
 USAGE:
-    conda run -n ebus-cloud-env python ArgoEBUSCloud/09c_ae_depth_aware_float_census.py
+    uv run python ArgoEBUSCloud/09c_ae_depth_aware_float_census.py
 """
 
 import os
