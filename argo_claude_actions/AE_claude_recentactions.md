@@ -2,6 +2,14 @@
 
 ---
 
+## 2026-12-25 — [5c08e3d] Committed the leftover plans and research reports; branch pushed
+- User 2026-12-25: "let's commit what hasn't been committed. I'll take your recommendation." Taken as: push the 4 waiting commits, fresh review before any merge to main, reading for the surface-to-deep idea, and a detailed plan for three audit measurements (block folds vs floats, sigma factors, 20 restarts on all 34 windows).
+- Committed: `ae_plans/` (4 files), `.claude/plans/codex-export-plan.md`, the Docker + uv plan. Read in full first; no secrets or emails.
+- Held back because the repo is PUBLIC, waiting on the user: `docs/presentations/AlbionGroupPresentation/` (third-party figures, rights unchecked), `mds_for_export/` (personal global config), `.claude/skills/` extras, `.claude/plans/spatial-window-gp-pilot.local.md` (marked untracked in its own text).
+- User is considering a new branch for OISST and maybe other data sources ([57290d5]); not created, name and base not decided.
+
+---
+
 ## 2026-12-10 — [57290d5] New direction: estimate the deep from near-surface data; saved as a discussion topic (no code)
 - User 2026-12-10: Argo alone "is proving difficult"; loop in other public data like ECCO does (SCCOOS gliders, coastal buoys, OISST, "anything public"). Plan in the user's words: train on Argo, inputs from satellites, gliders and other near-surface data, "estimate the deep from what happens near the surface, and use the available argo to supplement and correct. Still GPR potentially." Order set by the user: evaluation audit [e98c09c] and Docker + uv decisions [c55b151] first, then this.
 - Claude raised (not decided): a surface-to-deep model cannot see warming that has not surfaced, which is the hypothesis, so the trend may sit in the Argo correction step; reanalysis inputs (ECCO, GLORYS) have assimilated every float and break leave-one-float-out, satellite / glider / buoy inputs do not; ECCO cells about 100 km vs an undercurrent tens of km wide; gliders and CalCOFI reach about 500 m only. Prior art named: Copernicus ARMOR3D.
