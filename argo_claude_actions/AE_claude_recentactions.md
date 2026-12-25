@@ -2,6 +2,17 @@
 
 ---
 
+## 2026-12-25 — [4e81fa6] Pre-merge fixes (plan approved by the user 2026-12-25: scripts, page and pull-request picks as recommended)
+- Audit work [7d2b94e] committed and pushed first as `50f5f45`.
+- Tests first: 5 new tests in `test_mlops_foundation.py`; 4 RED before the fix (script 06's was not run before it, it would have read S3), all GREEN after.
+- Script 05 saves audit CSV, CV pickle and physics plots BEFORE the snapshots; `rbf` runs skip snapshots. Scripts 03 and 04: snapshot step removed. Script 06: stops with a message naming script 05, old code kept.
+- `docs/index.html`: anisotropy card and "Vertical Anisotropy Fingerprint" section removed, pipeline line reworded, sentence added on raw profiles / 1000 d vs bins / 45 d.
+- `profile_ohc.py`: in-situ vs conservative temperature note (comments only). Kernel redo results: Holm over 27 rows per scheme, caution on block results. README: 246 tests, 114 in the MLOps file.
+- Evidence: 246 passed, ruff clean, `aebus_cli.py validate` OK on the rbf config, page tags balanced. No S3 run; page not viewed in a browser.
+- The user's four-people names question is still open; nothing changed there.
+
+---
+
 ## 2026-12-25 — [5c08e3d] Committed the leftover plans and research reports; branch pushed
 - User 2026-12-25: "let's commit what hasn't been committed. I'll take your recommendation." Taken as: push the 4 waiting commits, fresh review before any merge to main, reading for the surface-to-deep idea, and a detailed plan for three audit measurements (block folds vs floats, sigma factors, 20 restarts on all 34 windows).
 - Committed: `ae_plans/` (4 files), `.claude/plans/codex-export-plan.md`, the Docker + uv plan. Read in full first; no secrets or emails.

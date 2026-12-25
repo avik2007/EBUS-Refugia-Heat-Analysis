@@ -10,12 +10,14 @@ STATUS (2026-11-15): new, tested by test_profile_ohc.py. Called by the kernel re
 (11_ae_kernel_redo.py). Not part of the production pipeline: estimate_ohc_from_raw_bins remains the
 canonical binned product and is not changed.
 
-METHOD: per cast, energy density e = rho * cp * T (J/m^3) at each QC-passing level, using the pipeline's
-own formula (calculate_thermodynamics). The layer mean is the trapezoid integral of e over the part of the
+METHOD: per cast, energy density e = rho * cp * T (J/m^3) at each QC-passing level, from
+calculate_thermodynamics, which uses IN-SITU temperature. The layer mean is the trapezoid integral of e over the part of the
 layer the cast covers, divided by the span actually integrated. Values at the layer edges come from linear
 interpolation between the two bracketing levels.
 
 DIFFERENCES FROM THE BINNED PRODUCT (so numbers will not match the old audits):
+    - in-situ temperature here; the binned pipeline (estimate_ohc_from_raw_bins) uses conservative
+      temperature, so do not mix the two products in one trend;
     - adjusted values with QC flags (1, 2); the old ingest used raw values with no QC filter;
     - divides by the span integrated, not the nominal layer thickness (the binned rule is suspected of a
       low bias of 2-10%, todo [b3f6d21]; that code is deliberately untouched);
@@ -108,7 +110,7 @@ def profile_layer_ohc_table(
         g = g.sort_values("pres_adjusted").drop_duplicates("pres_adjusted")
         p = g["pres_adjusted"].to_numpy(dtype=float)
         lat, lon = float(g["latitude"].iloc[0]), float(g["longitude"].iloc[0])
-        # Pipeline formula: rho * cp * in-situ T, J/m^3, at each level.
+        # rho * cp * in-situ T, J/m^3, at each level (the binned pipeline uses conservative temperature).
         energy = calculate_thermodynamics(
             g["psal_adjusted"].to_numpy(dtype=float), g["temp_adjusted"].to_numpy(dtype=float), p, lon, lat
         )

@@ -26,27 +26,22 @@ Output folders (under AEResults/aelogs/):
     {run_id}_3d_matern05/  — 3D Exponential audit CSV, CV pickle, physics PNGs
 
 Note on kriging snapshots:
-    Snapshot maps (plot_kriging_snapshot) are only generated for the 2D baseline.
-    The 3D GP fits a 3-dimensional kernel; predicting onto a 2D spatial grid
-    requires fixing the time coordinate, which plot_kriging_snapshot does not yet
-    support. Snapshots for the 3D run can be added once that function is extended.
+    None are drawn here since 2026-12-25 ([4e81fa6]). plot_kriging_snapshot now draws only fitted 3D
+    Matern / Gibbs maps, so it cannot draw the 2D RBF baseline. Script 05 draws the current maps.
 
 Run from ArgoEBUSCloud/:
     uv run python 04_ae_testmatern_and_3dwindow.py
 """
 
 import os
-import gc
 import pandas as pd
 import matplotlib
 matplotlib.use('Agg')   # headless: no display needed
-import matplotlib.pyplot as plt
 
 from ebus_core.ae_utils import get_ae_config, ensure_ae_dirs
 from ebus_core.argoebus_gp_physics import (
     analyze_rolling_correlations,
     plot_physics_history,
-    plot_kriging_snapshot,
 )
 
 
@@ -63,8 +58,7 @@ def run_matern_comparison(region: str = "california", lat_step: float = 0.5, lon
     INPUTS: region -- registry key (e.g. "california"). lat_step, lon_step -- bin size in degrees.
         time_step -- bin width in days. depth_range -- (top, bottom) in metres, positive down.
     OUTPUT: None. Writes AEResults/aelogs/{run_id}_2d_rbf/ and {run_id}_3d_matern05/ (audit CSV,
-        CV pickle, physics PNGs), plus 2D-only kriging snapshots in
-        AEResults/aeplots/snapshot_{run_id}_2d_rbf/. Returns early with a printed
+        CV pickle, physics PNGs). Returns early with a printed
         message if the parquet cannot be read.
     """
 
@@ -88,11 +82,9 @@ def run_matern_comparison(region: str = "california", lat_step: float = 0.5, lon
     variant_3d  = f"{run_id}_3d_matern05"
     dir_2d      = os.path.join(ae_root, "aelogs", variant_2d)
     dir_3d      = os.path.join(ae_root, "aelogs", variant_3d)
-    plot_dir    = os.path.join(ae_root, "aeplots")
 
     os.makedirs(dir_2d,   exist_ok=True)
     os.makedirs(dir_3d,   exist_ok=True)
-    os.makedirs(plot_dir, exist_ok=True)
 
     # --- 2. LOAD DATA ---
     s3_uri = f"s3://{config['s3_bucket']}/{run_id}.parquet"
@@ -132,27 +124,6 @@ def run_matern_comparison(region: str = "california", lat_step: float = 0.5, lon
     # Physics history PNGs for Run A (Plots 1-4; no Plot 5 because no time scale).
     plot_physics_history(results_2d, cv_details=None, time_unit='days',
                          save_dir=dir_2d, run_id=variant_2d)
-
-    # Kriging snapshots for Run A only (2D GP maps onto 2D grid cleanly).
-    snap_folder = os.path.join(plot_dir, f"snapshot_{variant_2d}")
-    os.makedirs(snap_folder, exist_ok=True)
-    print(f"\n  Generating kriging snapshots -> {snap_folder}")
-    for target_t in results_2d['window_center']:
-        fig = plot_kriging_snapshot(
-            df_raw=df,
-            results_df=results_2d,
-            target_date=target_t,
-            feature_cols=['lat_bin', 'lon_bin'],
-            time_col='time_bin',
-            grid_res=0.25,
-        )
-        if fig is None:
-            print(f"    Skipped: not enough data at window {int(target_t)}")
-            continue
-        snap_name = f"snapshot_{variant_2d}_day{int(target_t)}.png"
-        fig.savefig(os.path.join(snap_folder, snap_name), dpi=150, bbox_inches='tight')
-        plt.close(fig)
-        gc.collect()
 
     # --- 3B. RUN B: 3D MATERN(nu=0.5) ---
     print(f"\n{'='*60}")

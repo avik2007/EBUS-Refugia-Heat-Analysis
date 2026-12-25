@@ -63,7 +63,7 @@ The underlying scripts (`02_ae_cloud_run.py`, `05_ae_update_tomatern0.5.py`, etc
 
 **Backfill:** `10_ae_backfill_configs.py` auto-generates YAML configs for all 18 historical runs by parsing canonical `run_id` strings and reading per-window noise values from audit CSVs. Enables retroactive reproducibility without requiring the original operator notes.
 
-**Test suite:** 44 integration tests cover schema validation, collision detection, manifest round-trips, registry queries, and CLI dispatch (`ArgoEBUSCloud/test_mlops_foundation.py`).
+**Test suite:** 246 tests in all. 114 integration tests cover schema validation, collision detection, manifest round-trips, registry queries, and CLI dispatch (`ArgoEBUSCloud/test_mlops_foundation.py`).
 
 ---
 

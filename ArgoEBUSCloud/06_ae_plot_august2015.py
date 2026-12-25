@@ -1,6 +1,8 @@
 """
 =============================================================================
 06_ae_plot_august2015.py
+STATUS: RETIRED 2026-12-25 ([4e81fa6]). Running it stops at once; the old code below is kept for the record.
+Its only output was a stand-in RBF map, not the fitted model's. Use the snapshots script 05 draws.
 =============================================================================
 Generates an improved kriged OHC-per-m map for August 2015 using the
 existing cloud-run data (california_20150101_20151231_res0_5x0_5_t30_0_d0_100).
@@ -33,6 +35,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ebus_core.ae_utils import get_ae_config, ensure_ae_dirs
 from ebus_core.argoebus_gp_physics import plot_kriging_snapshot
+
+# The map function no longer accepts this script's old 2D RBF results, so stop before the S3 download.
+raise SystemExit(
+    "06_ae_plot_august2015.py is retired: use the snapshots 05_ae_update_tomatern0.5.py draws."
+)
 
 # ---------------------------------------------------------------------------
 # CONFIGURATION

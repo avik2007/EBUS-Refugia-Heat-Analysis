@@ -82,7 +82,8 @@ def run_diagnostic_inspection(region: str = "california", lat_step: float = 0.5,
         anisotropy_*) built by the runner; only used when kernel_type == "gibbs".
         date_start, date_end -- analysis year as datetime.date; None keeps the registry default.
         **_ -- extra runner kwargs, accepted and ignored.
-    OUTPUT: None. Writes AEResults/aeplots/snapshot_<output_run_id>/ (real-kernel snapshots at window centre) and
+    OUTPUT: None. Writes AEResults/aeplots/snapshot_<output_run_id>/ (real-kernel snapshots at window centre;
+        none for kernel_type "rbf") and
         AEResults/aelogs/<output_run_id>/ (audit CSV, CV pickle, physics PNGs), where
         output_run_id = run_id + kernel suffix (e.g. "_3dmatern_w45") + run_suffix. Prints an
         RMSRE / Std-Z summary. Returns early with a printed message if the parquet cannot be read.
@@ -173,15 +174,40 @@ def run_diagnostic_inspection(region: str = "california", lat_step: float = 0.5,
         spatial_ls_upper_bound=spatial_ls_upper_bound,
     )
 
-    # --- 3. SAVE KRIGING SNAPSHOTS TO AEResults/aeplots ---
+    # --- 3. SAVE NUMERICAL DATA (AUDIT CSV, CV PICKLE, PHYSICS PNGs) ---
+    # Saved BEFORE the snapshots (2026-12-25, [4e81fa6]) so a map that fails to draw cannot lose the fit.
+    # All output artifacts use output_run_id so they land in a separate folder
+    # from the deprecated 2D-RBF results.
+    data_out_dir = os.path.join(base_path, "..", "AEResults", "aelogs", output_run_id)
+    os.makedirs(data_out_dir, exist_ok=True)
+
+    # Rolling audit: per-window RMSRE, Z-score, length scales, anisotropy.
+    audit_path = os.path.join(data_out_dir, f"audit_{output_run_id}.csv")
+    results_df.to_csv(audit_path, index=False)
+
+    # Cross-validation details: raw error points for bias detection.
+    cv_path = os.path.join(data_out_dir, f"cv_details_{output_run_id}.pkl")
+    pd.to_pickle(cv_details, cv_path)
+
+    # Physics history PNGs: RMSRE, Z-score, length scales, anisotropy, time persistence.
+    plot_physics_history(results_df, cv_details=None, time_unit='days',
+                         save_dir=data_out_dir, run_id=output_run_id)
+
+    # --- 4. SAVE KRIGING SNAPSHOTS TO AEResults/aeplots ---
     # One PNG per window center, collected in a subfolder named by output_run_id.
     plot_dir = os.path.join(base_path, "..", "AEResults", "aeplots")
     if not os.path.exists(plot_dir):
         os.makedirs(plot_dir, exist_ok=True)
 
-    print(f"Saving kriging snapshots to: {plot_dir}")
+    # plot_kriging_snapshot rebuilds only the Matern and Gibbs fits, so an rbf run gets its audit but no maps.
+    if kernel_type == 'rbf':
+        print("Skipping kriging snapshots: maps are drawn only for the matern0.5 and gibbs kernels.")
+        snapshot_centers = []
+    else:
+        print(f"Saving kriging snapshots to: {plot_dir}")
+        snapshot_centers = results_df['window_center']
 
-    for target_t in results_df['window_center']:
+    for target_t in snapshot_centers:
         # Draws the real fitted kernel (fixed 2026-11-14, [a90c2e7]; it used an RBF proxy before).
         # window_size_days must equal the 45 passed to analyze_rolling_correlations above, and
         # gibbs_params supplies the fixed l_min_km/l_max_km the results table does not store.
@@ -200,7 +226,7 @@ def run_diagnostic_inspection(region: str = "california", lat_step: float = 0.5,
             continue
 
         # Each snapshot is written to a named subfolder keyed by output_run_id,
-        # not config['run_id'], so it is co-located with the audit CSV below.
+        # not config['run_id'], so it is named like the audit CSV's folder above.
         snapshot_name = f"snapshot_{output_run_id}_day{int(target_t)}.png"
         holding_folder_path = os.path.join(plot_dir, f"snapshot_{output_run_id}")
         os.makedirs(holding_folder_path, exist_ok=True)
@@ -209,24 +235,6 @@ def run_diagnostic_inspection(region: str = "california", lat_step: float = 0.5,
         fig.savefig(save_path, dpi=150, bbox_inches='tight', transparent=False)
         plt.close(fig)
         gc.collect()
-
-    # --- 4. SAVE NUMERICAL DATA (AUDIT CSV, CV PICKLE, PHYSICS PNGs) ---
-    # All output artifacts use output_run_id so they land in a separate folder
-    # from the deprecated 2D-RBF results.
-    data_out_dir = os.path.join(base_path, "..", "AEResults", "aelogs", output_run_id)
-    os.makedirs(data_out_dir, exist_ok=True)
-
-    # Rolling audit: per-window RMSRE, Z-score, length scales, anisotropy.
-    audit_path = os.path.join(data_out_dir, f"audit_{output_run_id}.csv")
-    results_df.to_csv(audit_path, index=False)
-
-    # Cross-validation details: raw error points for bias detection.
-    cv_path = os.path.join(data_out_dir, f"cv_details_{output_run_id}.pkl")
-    pd.to_pickle(cv_details, cv_path)
-
-    # Physics history PNGs: RMSRE, Z-score, length scales, anisotropy, time persistence.
-    plot_physics_history(results_df, cv_details=None, time_unit='days',
-                         save_dir=data_out_dir, run_id=output_run_id)
 
     # --- 5. PRINT SUMMARY ---
     # rmsre is stored as a decimal fraction (e.g. 0.0386 = 3.86%).

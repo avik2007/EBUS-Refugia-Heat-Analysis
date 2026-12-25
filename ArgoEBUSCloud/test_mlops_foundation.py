@@ -2213,3 +2213,84 @@ def test_cli_list_accepts_profile_pull_kind(tmp_path: Path) -> None:
         capture_output=True, text=True, check=False,
     )
     assert proc.returncode == 0, proc.stderr
+
+
+# --- Snapshot step in scripts 03-06 (pre-merge fixes 2026-12-25, [4e81fa6]) ---
+
+
+def _run_script05_offline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kernel_type: str, snapshot_calls: list[float]
+) -> Path:
+    """
+    Run script 05's run_diagnostic_inspection with no S3 read, no GP fit and no real plotting.
+
+    WHY: the tests below check only the ORDER of saving and drawing, so the slow and networked parts
+    are replaced by stubs. The snapshot stub always raises, which imitates a map that cannot be drawn.
+
+    INPUTS: monkeypatch, tmp_path -- pytest fixtures; outputs are redirected under tmp_path.
+        kernel_type -- kernel name handed to the script ("rbf", "matern0.5").
+        snapshot_calls -- list that receives the window centre (days since 1999-01-01) of every
+        attempted snapshot, so a test can see whether drawing was tried.
+    OUTPUT: directory that holds the run folders with the audit CSVs. A RuntimeError from the
+        snapshot stub is swallowed here; any other error reaches the test.
+    """
+    import pandas as pd
+
+    mod = _load_script("05_ae_update_tomatern0.5.py", f"script_05_order_{kernel_type.replace('.', '')}")
+    # The script builds its output paths from its own __file__, so moving that moves every output.
+    fake_cloud_dir = tmp_path / "ArgoEBUSCloud"
+    fake_cloud_dir.mkdir()
+    monkeypatch.setattr(mod, "__file__", str(fake_cloud_dir / "script05.py"))
+    monkeypatch.setattr(mod, "ensure_ae_dirs", lambda: None)
+    monkeypatch.setattr(mod.pd, "read_parquet", lambda uri: pd.DataFrame({"ohc_per_m": [1.0]}))
+    # One window with the columns the printed summary reads.
+    results = pd.DataFrame({"window_center": [5900.0], "rmsre": [0.03], "std_z": [1.0]})
+    monkeypatch.setattr(mod, "analyze_rolling_correlations", lambda **kw: (results, {}))
+    monkeypatch.setattr(mod, "plot_physics_history", lambda *a, **kw: None)
+
+    def failing_snapshot(**kw: object) -> None:
+        """Record the attempt, then fail like a map that cannot be drawn."""
+        snapshot_calls.append(kw["target_date"])
+        raise RuntimeError("snapshot failed")
+
+    monkeypatch.setattr(mod, "plot_kriging_snapshot", failing_snapshot)
+    try:
+        mod.run_diagnostic_inspection(region="californiav3", kernel_type=kernel_type)
+    except RuntimeError as err:
+        assert "snapshot failed" in str(err)
+    return tmp_path / "AEResults" / "aelogs"
+
+
+def test_script05_rbf_saves_audit_and_skips_snapshots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An rbf run (allowed by the config schema) must save its audit and never try to draw a map."""
+    calls: list[float] = []
+    logs = _run_script05_offline(monkeypatch, tmp_path, "rbf", calls)
+    assert calls == []
+    assert len(list(logs.glob("*/audit_*.csv"))) == 1
+
+
+def test_script05_saves_audit_before_first_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failing snapshot must not cost the finished fit: audit CSV and CV pickle are already on disk."""
+    calls: list[float] = []
+    logs = _run_script05_offline(monkeypatch, tmp_path, "matern0.5", calls)
+    assert calls == [5900.0]  # the snapshot was attempted, and failed
+    assert len(list(logs.glob("*/audit_*.csv"))) == 1
+    assert len(list(logs.glob("*/cv_details_*.pkl"))) == 1
+
+
+@pytest.mark.parametrize("filename", ["03_ae_inspect_data.py", "04_ae_testmatern_and_3dwindow.py"])
+def test_2d_rbf_scripts_do_not_use_snapshot_function(filename: str) -> None:
+    """Scripts 03 and 04 hold 2D RBF results, which plot_kriging_snapshot cannot draw; parsed, not grepped."""
+    import ast
+
+    tree = ast.parse((Path(__file__).resolve().parent / filename).read_text())
+    names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) for a in n.names}
+    assert "plot_kriging_snapshot" not in names | imported
+
+
+def test_script06_is_retired_with_pointer_to_script05() -> None:
+    """Script 06 only drew the old stand-in map; it must stop at once and name its replacement."""
+    with pytest.raises(SystemExit) as excinfo:
+        _load_script("06_ae_plot_august2015.py", "script_06_retired")
+    assert "05_ae_update_tomatern0.5.py" in str(excinfo.value)

@@ -3,27 +3,24 @@
 VERSION 4.1: The Response Layer Diagnostic (0-100m)
 =============================================================================
 1. Depth Awareness: Now specifically targets the 0-100m 'Response Layer' files.
-2. Storyboard Export: Automatically saves Kriging snapshots to AEResults/aeplots.
+2. No map export: the Kriging snapshots were removed 2026-12-25; script 05 draws the current maps.
 3. High-Res Compatibility: Matches the 0.5° granularity of the cloud ingestion.
 =============================================================================
 """
 
 import pandas as pd
-import matplotlib.pyplot as plt
 import os
-import gc
 from ebus_core.ae_utils import get_ae_config, ensure_ae_dirs
 from ebus_core.argoebus_gp_physics import (
     analyze_rolling_correlations, 
-    plot_physics_history, 
-    plot_kriging_snapshot
+    plot_physics_history
 )
 
 def run_diagnostic_inspection(region: str = "california", lat_step: float = 0.5, lon_step: float = 0.5,
                               time_step: float = 30.0,
                               depth_range: tuple[float, float] = (0, 100)) -> None:
     """
-    Run the rolling-window GPR diagnostic on one binned-OHC run, then save snapshots, an audit
+    Run the rolling-window GPR diagnostic on one binned-OHC run, then save an audit
     CSV, a CV pickle and the physics-history plots.
 
     WHY: the first end-to-end "inspect" step after ingestion (script 02). It checks whether
@@ -37,8 +34,7 @@ def run_diagnostic_inspection(region: str = "california", lat_step: float = 0.5,
         (region, lat_step, lon_step, time_step, depth_range).
     OUTPUT: None. Reads s3://<bucket>/<run_id>.parquet. GPR target is ohc_per_m on
         (lat_bin, lon_bin), with a 30-day window stepped every 15 days. Writes:
-        AEResults/aeplots/snapshot_<run_id>/snapshot_<run_id>_day<N>.png (one per window, N = days
-        since 1999-01-01), AEResults/aelogs/<run_id>/audit_<run_id>.csv,
+        AEResults/aelogs/<run_id>/audit_<run_id>.csv,
         cv_details_<run_id>.pkl, and the physics-history PNGs. Returns early with a printed
         message if the parquet cannot be read.
     """
@@ -52,10 +48,9 @@ def run_diagnostic_inspection(region: str = "california", lat_step: float = 0.5,
         depth_range=depth_range
     )
     
-    # Ensure AEResults/aeplots exists.
+    # Ensure the AEResults folders exist.
     # AEResults lives one level above ArgoEBUSCloud/, at ArgoEBUSAnalysis/AEResults/.
     ensure_ae_dirs()
-    plot_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "AEResults", "aeplots")
     
     print(f"📥 Loading Response Layer Dataset: {config['run_id']}...")
     s3_uri = f"s3://{config['s3_bucket']}/{config['run_id']}.parquet"
@@ -80,55 +75,11 @@ def run_diagnostic_inspection(region: str = "california", lat_step: float = 0.5,
         auto_tune=True
     )
 
-    # --- 3. SAVE STORYBOARD TO AEResults/aeplots ---
-    # --- 3. SAVE STORYBOARD (NUCLEAR OPTION) ---
-
-
-    # 1. Force Absolute Pathing
-    # This ensures it goes to the EXACT folder regardless of where you run the script
+    # Kriging snapshots were removed 2026-12-25 ([4e81fa6]): plot_kriging_snapshot now draws only fitted 3D
+    # Matern / Gibbs maps, and this script fits a 2D RBF. Script 05 draws the current maps.
     base_path = os.path.dirname(os.path.abspath(__file__))
-    plot_dir = os.path.join(base_path, "..", "AEResults", "aeplots")
-    
-    if not os.path.exists(plot_dir):
-        os.makedirs(plot_dir, exist_ok=True)
-    
-    print(f"📌 HARD-CODED DESTINATION: {plot_dir}")
-    
-    for target_t in results_df['window_center']:
-        # Generate the figure
-        fig = plot_kriging_snapshot(
-            df_raw=df, 
-            results_df=results_df, 
-            target_date=target_t,
-            feature_cols=['lat_bin', 'lon_bin'], 
-            time_col='time_bin', 
-            grid_res=0.25
-        )
-        
-        
-        if fig is None:
-            print(f"   ⚠️  SKIPPED: Not enough data in window {int(target_t)}")
-            continue
 
-        # 2. CONSTRUCT DESCRIPTIVE FILENAME
-        # Use config['run_id'] which contains: california_20150101_20151231_res0_5x0_5_t30_0_d0_100
-        snapshot_name = f"snapshot_{config['run_id']}_day{int(target_t)}.png"
-        holding_folder_name = f"snapshot_{config['run_id']}"
-        holding_folder_path = os.path.join(plot_dir, holding_folder_name)
-
-        if not os.path.exists(holding_folder_path):
-            os.makedirs(holding_folder_path, exist_ok=True)
-        save_path = os.path.join(holding_folder_path, snapshot_name)
-        
-        print(f"   💾 ATTEMPTING WRITE: {snapshot_name}")
-        
-        # 3. Force the Save
-        fig.savefig(save_path, dpi=150, bbox_inches='tight', transparent=False)
-        
-        # 4. Clean up memory
-        plt.close(fig)
-        gc.collect()
-    # --- 4. SAVE NUMERICAL DATA (THE STEALTH WARMING REGISTRY) ---
+    # --- 3. SAVE NUMERICAL DATA (THE STEALTH WARMING REGISTRY) ---
     # Create a matching 'results' folder within the standardized directory structure
     data_out_dir = os.path.join(base_path, "..", "AEResults", "aelogs", config['run_id'])
     os.makedirs(data_out_dir, exist_ok=True)
@@ -151,7 +102,7 @@ def run_diagnostic_inspection(region: str = "california", lat_step: float = 0.5,
     print(f"   Audit CSV: {audit_path}")
     print(f"   CV Pickle: {cv_path}")
     print(f"🚀 PIPELINE COMPLETE for {config['run_id']}")
-    print(f"\n🚀 DONE. Open your terminal and run: 'ls -lh {plot_dir}'")
+    print(f"\n🚀 DONE. Open your terminal and run: 'ls -lh {data_out_dir}'")
 
 if __name__ == "__main__":
     # --- MATCHING THE 0.5 DEGREE 100M RUN ---

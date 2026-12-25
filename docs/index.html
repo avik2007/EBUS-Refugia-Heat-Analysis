@@ -158,7 +158,7 @@
         <div class="pipe-node highlight">
           <span class="pipe-icon" aria-hidden="true">📐</span>
           <div class="pipe-name" style="color:var(--accent)">Anisotropy Analysis</div>
-          <div class="pipe-sub">Lat_Scale / Lon_Scale ratio per window, vertical current fingerprint</div>
+          <div class="pipe-sub">Ratio of north-south to east-west length scale per window</div>
         </div>
       </div>
     </div>
@@ -254,28 +254,23 @@
   <div class="container">
     <p class="section-label">GPR Output</p>
     <h2 class="section-title">Baseline Results: California Current System, 2015</h2>
-    <p class="section-sub">Cross-validation on raw 2015 profiles with whole Argo floats held out; Matérn kernel.</p>
+    <p class="section-sub">Cross-validation on raw 2015 profiles with whole Argo floats held out; Matérn kernel.
+      Scores use individual 2015 profiles and a time scale of up to 1000 days; the standard pipeline runs use
+      gridded bins and a 45-day limit and have not been scored on held-out floats.</p>
 
     <div class="row mt-4 g-3">
-      <div class="col-md-4">
+      <div class="col-md-6">
         <div class="stat-card">
           <div class="stat-label" style="color:var(--accent)">Cross-Validation</div>
           <div class="stat-val"   style="color:var(--accent)">4.8%</div>
           <div class="stat-sub">Source layer RMSRE on floats the model never saw (Skin 6.3%, Background 2.8%; target &lt;5%)</div>
         </div>
       </div>
-      <div class="col-md-4">
+      <div class="col-md-6">
         <div class="stat-card">
           <div class="stat-label" style="color:var(--accent)">Uncertainty Calibration</div>
           <div class="stat-val"   style="color:var(--accent)">≈1.2</div>
           <div class="stat-sub">Std Z-Score on unseen floats (ideal 1.0): error bars about 20% too narrow</div>
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="stat-card">
-          <div class="stat-label" style="color:var(--accent)">Source Layer Signal</div>
-          <div class="stat-val"   style="color:var(--accent)">&gt;1.0</div>
-          <div class="stat-sub">Anisotropy ratio, meridional dominance (CUC fingerprint)</div>
         </div>
       </div>
     </div>
@@ -353,49 +348,6 @@ aebus show california_20150101_20151231_res0_5x0_5_t30_0_d150_400_3dmatern_w45</
       <span class="stat-chip"><span class="val">SHA-256</span> content addressing</span>
       <span class="stat-chip"><span class="val">JSONL</span> run registry</span>
     </div>
-  </div>
-</section>
-
-<!-- Key Finding -->
-<section>
-  <div class="container">
-    <p class="section-label">Scientific Result</p>
-    <h2 class="section-title">Vertical Anisotropy Fingerprint: Upwelling Current Signature</h2>
-    <p class="section-sub">The spatial correlation structure of ocean heat content changes with depth in a way that tracks the California Undercurrent.</p>
-
-    <div class="row mt-4 g-4">
-      <div class="col-md-8">
-        <p style="font-size:1rem;color:var(--muted);line-height:1.8">
-          The GPR kernel's fitted spatial lengthscales reveal a striking vertical contrast.
-          In the <strong style="color:var(--text)">Skin layer (0–100 m)</strong>, the anisotropy
-          ratio (Lat_Scale&nbsp;/&nbsp;Lon_Scale) remains below 1.0 throughout 2015, reflecting
-          zonal structure driven by atmospheric forcing along the coast. In the
-          <strong style="color:var(--text)">Source layer (150–400 m)</strong>, the ratio exceeds
-          1.0 across January–April and June–August, indicating meridional correlation dominance:
-          heat is organized <em>along</em> the current axis, not across it.
-        </p>
-        <p style="font-size:1rem;color:var(--muted);line-height:1.8">
-          This meridional structure matches the expected flow axis of the
-          <strong style="color:var(--text)">California Undercurrent</strong>, the poleward
-          subsurface flow that transports warm, saline equatorial water beneath the
-          southward-flowing surface current. The decoupling between Skin (zonal) and Source
-          (meridional) anisotropy is the expected fingerprint of stealth warming transported
-          below the upwelling layer.
-        </p>
-      </div>
-      <div class="col-md-4">
-        <div class="card p-3 h-100">
-          <p style="font-weight:800;font-size:.95rem;margin-bottom:.75rem">Anisotropy Ratio Defined</p>
-          <p style="font-size:.88rem;color:var(--muted);line-height:1.6">
-            <strong style="color:var(--text)">Lat_Scale / Lon_Scale</strong> from the fitted GPR kernel.
-            A ratio &lt;1.0 means the ocean is more correlated east–west (zonal, atmospheric forcing).
-            A ratio &gt;1.0 means north–south correlation dominates (meridional, current-driven).
-            The vertical contrast across layers isolates the current signal from atmospheric forcing.
-          </p>
-        </div>
-      </div>
-    </div>
-
   </div>
 </section>
 

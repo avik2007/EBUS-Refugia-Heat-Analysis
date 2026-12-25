@@ -1,6 +1,6 @@
 # Plan: fixes before `layer_trends_prior_mean` merges to main [4e81fa6]
 
-**Status:** APPROVED by the user 2026-12-25 with D1, D2, D4 as recommended; D3 still open. From the fresh review of 2026-12-25 (todo [c55b151] item 2).
+**Status:** APPROVED by the user 2026-12-25 with D1, D2, D4 as recommended, and executed. D3 still open. From the fresh review of 2026-12-25 (todo [c55b151] item 2).
 
 ## A. Code
 **Cause.** `plot_kriging_snapshot` (`ebus_core/argoebus_gp_physics.py:1806`) now draws the real fitted Matern or Gibbs map. The version it

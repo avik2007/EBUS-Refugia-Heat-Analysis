@@ -29,7 +29,11 @@ Rossby number here is PROVISIONAL.
   300 km blocks, and a replay of the old scoring (random 10%, noise tuned on the test casts).
 - All models share the same wide bounds: length 20-3000 km, time 2-1000 days, anisotropy 0.25-4, Gibbs
   switch distance 50-1500 km. The Gibbs length scale itself stays locked to 100-400 km, as configured.
-- Tests: Diebold-Mariano on per-window loss differences, two-sided, Holm-corrected over the 81-row table.
+- Tests: Diebold-Mariano on per-window loss differences, two-sided, Holm-corrected over the 27 rows of each
+  hold-out scheme (81 rows in all; corrected 2026-12-25, this line said 81).
+- CAUTION, added 2026-12-25: every "300 km blocks" result below rests on folds where about a third of the
+  held-out casts have their own float in training. Do not quote them until all kernels are rescored with
+  floats kept together. See `argo_claude_actions/2026-12-25_evaluation_audit_results.md`.
 
 | Model | Fitted parameters | What it is |
 |---|---|---|
