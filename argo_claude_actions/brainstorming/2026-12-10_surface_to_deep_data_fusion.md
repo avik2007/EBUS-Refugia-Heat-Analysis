@@ -53,7 +53,7 @@ Facts below are from Claude's memory, NOT checked against source pages. Verify e
 ## Things to settle in the brainstorm (raised by Claude, not decided)
 
 1. **The stealth signal versus a surface predictor.** A model that predicts the deep from the surface only sees deep warming that shows at the surface. The hypothesis is warming that has NOT surfaced. So the trend may have to live in the Argo correction step (the part the surface cannot explain). How to keep that step honest is the central design question, and a science call.
-2. **Leave-one-float-out still mandatory** (user hard ruling). Satellite, glider, buoy and ship inputs contain no Argo, so holding out a float stays clean. Reanalysis inputs (ECCO, GLORYS, ROMS) already assimilated every float, so a held-out float is not unseen. Using them breaks the test unless they are only a prior or scoring avoids them.
+2. **Leave-one-float-out still mandatory** (user hard ruling). ~~Satellite, glider, buoy and ship inputs contain no Argo, so holding out a float stays clean.~~ CORRECTED 2026-12-25: not true for OISST, which takes in Argo from January 2016 (see "Verified 2026-12-25"). Reanalysis inputs (ECCO, GLORYS, ROMS) already assimilated every float, so a held-out float is not unseen. Using them breaks the test unless they are only a prior or scoring avoids them.
 3. **Depth reach.** Gliders and CalCOFI stop near 500 m. The Background layer (500-1000 m) gets only Argo, ship CTDs and whatever satellite height carries. The surface link is weakest exactly where the baseline layer sits.
 4. **Resolution.** The California Undercurrent is tens of km wide and hugs the slope. A 100 km grid (ECCO) cannot resolve it; a regular grid still helps offshore.
 5. **Model family.** Options named so far: surface fields as GP covariates; a mean function from the surface fields with the GP on residuals; co-kriging; a separate regression then GP on Argo residuals (ARMOR3D style). Not compared yet.
@@ -70,3 +70,32 @@ Facts below are from Claude's memory, NOT checked against source pages. Verify e
 ## Connects to
 
 Layer trends [48a9316]; Matern vs Gibbs vs Rossby in other years [6b2f0d1]; realistic prior mean [5ed1d26]; Gaussian mixture profile classes [0ed146c]; meet John Lyman [987a93e]; skgp [2466d45]; SST cross-validation [d6a356b]; earlier hybrid idea [5890881].
+
+---
+
+## Verified 2026-12-25 (Claude; read from the source unless marked)
+
+**1. OISST v2.1 contains Argo from January 2016.** Huang et al. 2021 (J. Climate 34, 2923-2939), section 2 and Table 1: Argo readings above 5 m enter from January 2016, and also help correct the satellite bias. Through December 2015 it equals v2.0, which has no Argo. So with OISST as an input, leave-one-float-out is clean through 2015 and slightly leaky after. Size of the leak in our region: not measured.
+https://repository.library.noaa.gov/view/noaa/33412
+
+**2. ESA SST CCI v3 is the cleaner surface input.** Embury et al. 2024 (Scientific Data): the daily gap-filled analysis "does not ingest any in situ data". Grid 0.05 deg, about 5 km. 1980-2021, with an interim extension from 2022. Caveats: some NOAA satellite sensors were harmonised against in situ data, and a global adjustment applies up to end-1996. Whether the 2022+ extension is equally independent: not checked.
+https://pmc.ncbi.nlm.nih.gov/articles/PMC10980736
+
+**3. ARMOR3D already does "deep from surface, Argo corrects".** Guinehut et al. 2012 (Ocean Science 8, 845-857), global numbers for 2009, a year kept out of the regression:
+- Sea level + SST recover 50% to 30% of the temperature signal at depth, compared with using climatology. Salinity: 20-30%.
+- Sea level (as 0-1500 m dynamic height) correlates above 0.6 with temperature from 100 to 1500 m at mid-latitudes.
+- SST correlates well down to about 400 m, sometimes deeper, mainly in winter at mid-latitudes where the mixed layer is deepest. In their Southern Ocean test SST added skill to 900 m, mostly near the surface.
+- At mid to high latitudes only 20-70% of the satellite height signal belongs to the upper 1500 m, so it must be converted before use. They fit that conversion with Argo, so in our setup it must be refitted without the held-out float.
+https://os.copernicus.org/articles/8/845/2012/os-8-845-2012.pdf
+
+**What this means for the design (Claude's reading, for the user to judge):** SST alone mostly informs the Skin layer. Sea level is the surface input with a real link to the Source and Background depths. Even both together leave half or more of the deep signal unexplained, and warming that has not surfaced would sit in that part. It also changes sea level, so sea level may still carry some of it.
+
+**4. Gliders.** California Underwater Glider Network page: Spray gliders on lines 66.7, 80 and 90, surface to 500 m, 2005-present, 10 m bins, NetCDF and ERDDAP. Catalogue entries also show a newer line 56. Covers Skin and Source, not Background. https://spraydata.ucsd.edu/projects/CUGN
+
+**5. CalCOFI ship casts.** NOAA ERDDAP `siocalcofiHydroCast` and `siocalcofiHydroBottle`: 1949 to 2021, quarterly. Bottle depths go down to 5351 m, so some casts are deeper than the "about 500 m" above; how many reach 1000 m is not checked. https://coastwatch.pfeg.noaa.gov/erddap/info/siocalcofiHydroBottle/index.html
+
+**6. GLORYS12.** 1/12 deg, 1993 to 2025, assimilates satellite height, SST and in situ T/S profiles (Lellouche et al. 2021); a secondary source names Argo. The warning about breaking leave-one-float-out stands. https://www.frontiersin.org/articles/10.3389/feart.2021.698876
+
+**7. Layer-trend literature, first item only.** Meinvielle & Johnson 2013 (JGR Oceans 118, 6687-6703), from abstract-level summaries: ship data show the undercurrent core getting warmer and saltier on density surfaces, 1980-2012, tied to more equatorial water. That is trend evidence at fixed DENSITY, not heat content at fixed DEPTH, which supports looking at spice next to heat content. The audit itself [939789a] is not done.
+
+**Still unverified:** sea-level product details and any Argo use in it, NDBC and DBCP buoys, World Ocean Database, ECCO, UCSC ROMS, seismic thermometry.

@@ -10,6 +10,24 @@
 
 ---
 
+## 2026-12-25 — [7d2b94e] Evaluation audit measurements (plan approved by the user 2026-12-25)
+- Step 1 DONE: `ArgoEBUSCloud/test_evaluation_audit.py` (6 tests) RED on import, then GREEN after adding `shared_float_fraction`, `drop_test_floats`, `predict_fold` to `ebus_core/kernel_evaluation.py` and the driver `ArgoEBUSCloud/13_ae_evaluation_audit.py`. With `test_kernel_evaluation.py`: 33 passed; ruff clean.
+- Step 2 DONE (blocks): 32-33% of held-out casts have their float in training; removing those floats raises the median Matern RMSE 26 / 14 / 20% (Skin / Source / Background, November folds). The plan's gate first FAILED: scikit-learn 1.9.1 orders equal-sized GroupKFold groups differently from 1.7.2. Folds rebuilt in the conda env repeat all 510 stored scores to 3e-6 (scratch scripts, not kept).
+- Step 3 DONE (sigma): multipliers 1.271 / 1.287 / 1.166 repeat November's; whole-float RMSE repeats to 3e-8; independent cross-checks range 1.16-1.36 / 1.21-1.29 / 1.04-1.25.
+- Step 4 DONE (starts): Matern 0/102 windows gain; Gibbs 7/102 gain > 1 nat (up to 19.8) and 5/102 end > 1 nat below the November fit.
+- Step 5: full suite 241 passed, ruff clean (before the final wording edit of the driver's gate message). Results: `argo_claude_actions/2026-12-25_evaluation_audit_results.md`. Nothing committed.
+- Pre-merge fix plan [4e81fa6] drafted, then approved by the user the same day (names question still open): `.claude/plans/pre-merge-fixes-plan.md`.
+
+---
+
+## 2026-12-25 — [57290d5] Surface-to-deep sources checked; [7d2b94e] audit measurement plan drafted
+- Reading notes appended to the discussion doc ("Verified 2026-12-25"). Corrected Claude's earlier claim that satellite inputs contain no Argo: OISST v2.1 ingests Argo above 5 m from January 2016 (Huang et al. 2021, read in the PDF). ARMOR3D paper read for skill numbers (50-30% of the temperature signal at depth from sea level + SST).
+- Read-only checks on the 2015 redo: Matern noise on its 1e-5 lower bound in 17/34 Source and 8/34 Background windows; time scale on the 1000 d cap in 12/34 Background and 3/34 Skin; `multistart_d*.csv` holds Gibbs and Rossby only, no Matern.
+- Fresh read-only review of the branch vs main (subagent): not ready to merge as is; findings in todo [c55b151] item 2. Claude re-checked (a)-(d) against code and CSVs. CI green on `3e93544`.
+- Audit plan written, not approved: `.claude/plans/evaluation-audit-measurements-plan.md`.
+
+---
+
 ## 2026-12-10 — [57290d5] New direction: estimate the deep from near-surface data; saved as a discussion topic (no code)
 - User 2026-12-10: Argo alone "is proving difficult"; loop in other public data like ECCO does (SCCOOS gliders, coastal buoys, OISST, "anything public"). Plan in the user's words: train on Argo, inputs from satellites, gliders and other near-surface data, "estimate the deep from what happens near the surface, and use the available argo to supplement and correct. Still GPR potentially." Order set by the user: evaluation audit [e98c09c] and Docker + uv decisions [c55b151] first, then this.
 - Claude raised (not decided): a surface-to-deep model cannot see warming that has not surfaced, which is the hypothesis, so the trend may sit in the Argo correction step; reanalysis inputs (ECCO, GLORYS) have assimilated every float and break leave-one-float-out, satellite / glider / buoy inputs do not; ECCO cells about 100 km vs an undercurrent tens of km wide; gliders and CalCOFI reach about 500 m only. Prior art named: Copernicus ARMOR3D.

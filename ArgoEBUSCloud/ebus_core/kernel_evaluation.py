@@ -9,6 +9,8 @@ Plan with all equations: .claude/plans/read-the-records-of-resilient-pearl.md, t
 
 STATUS (2026-11-15): new, tested by test_kernel_evaluation.py. Used only by 11_ae_kernel_redo.py. Not part
 of the production pipeline; analyze_rolling_correlations is unchanged.
+2026-12-25: shared_float_fraction, drop_test_floats and predict_fold added for 13_ae_evaluation_audit.py
+[7d2b94e], tested by test_evaluation_audit.py.
 
 METHOD
     Samples are single Argo casts (ebus_core.profile_ohc), never bins. Coordinates are km about the window
@@ -243,6 +245,31 @@ def block_splits(
     return list(GroupKFold(n_splits=n_splits).split(np.arange(len(block)), groups=block))
 
 
+def shared_float_fraction(floats: np.ndarray, train_idx: np.ndarray, test_idx: np.ndarray) -> float:
+    """
+    Share of held-out casts whose own float also has casts in the training set.
+
+    WHY: block_splits holds out squares of ocean, not floats. A float that crosses the edge of a square puts
+    near-copies of a held-out cast into training. This measures how often that happens.
+
+    INPUTS: floats -- float ID of each cast. train_idx, test_idx -- the fold.
+    OUTPUT: fraction between 0 (no float on both sides) and 1 (every held-out cast has a sibling in training).
+    """
+    return float(np.mean(np.isin(floats[test_idx], floats[train_idx])))
+
+
+def drop_test_floats(floats: np.ndarray, train_idx: np.ndarray, test_idx: np.ndarray) -> np.ndarray:
+    """
+    Training casts that remain once every float with a held-out cast is removed.
+
+    WHY: turns a block fold into one that holds out the square AND the floats that visited it.
+
+    INPUTS: floats -- float ID of each cast. train_idx, test_idx -- the fold.
+    OUTPUT: the kept part of train_idx, in its original order.
+    """
+    return train_idx[~np.isin(floats[train_idx], floats[test_idx])]
+
+
 # ------------------------------------------------------------------ covariate fields
 
 def smoothed_field_excluding(
@@ -470,6 +497,35 @@ def fit_and_score_fold(
                      if len(theta_log) else []),
     })
     return row
+
+
+def predict_fold(
+    kernel: Kernel, X: np.ndarray, y: np.ndarray, train_idx: np.ndarray, test_idx: np.ndarray,
+    optimizer: Callable[..., Any] | str | None, n_restarts: int = 3, seed: int = 0,
+) -> pd.DataFrame:
+    """
+    The fit of fit_and_score_fold, returned cast by cast instead of summed.
+
+    WHY: coverage after rescaling the error bars needs each cast's own z-value; the redo stored only sums.
+
+    INPUTS: as in fit_and_score_fold: X -- features of all casts in the window; y -- heat content (J/m^3);
+        train_idx, test_idx -- the fold; optimizer, n_restarts, seed -- likelihood search settings.
+    OUTPUT: one row per held-out cast: cast_index (position in the window), truth, mean and std (J/m^3; std
+        includes the fitted noise), and noise (fitted noise variance on the standardised target, the same
+        for every row of the fold).
+    """
+    # Same standardisation as fit_and_score_fold: training casts only.
+    train_mean, train_std = float(np.mean(y[train_idx])), float(np.std(y[train_idx]))
+    gp = GaussianProcessRegressor(
+        kernel=kernel, optimizer=optimizer, n_restarts_optimizer=n_restarts if optimizer is not None else 0,
+        alpha=0.0, random_state=seed,
+    ).fit(X[train_idx], (y[train_idx] - train_mean) / train_std)
+    mean, std = gp.predict(X[test_idx], return_std=True)
+    return pd.DataFrame({
+        "cast_index": test_idx, "truth": y[test_idx], "mean": mean * train_std + train_mean,
+        "std": std * train_std,
+        "noise": float(np.exp(gp.kernel_.theta[-1])),   # noise is the last parameter (PARAM_NAMES)
+    })
 
 
 def baseline_fold(
